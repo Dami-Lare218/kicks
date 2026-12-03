@@ -27,25 +27,32 @@ Keep the plan short and practical. Use this structure:
 # Plan: <feature name>
 
 ## Objective
+
 <What the feature does and its expected behaviour.>
 
 ## Docs Consulted
+
 - docs/<file>.md — <what it decided>
 - Context7: <library@version> — <what it confirmed>
 
 ## Server
+
 - `server/...` (create | modify) — <brief reason>
 
 ## Client
+
 - `client/...` (create | modify) — <brief reason>
 
 ## Shared
-- `shared/...` (create | modify) — <brief reason>   (omit section if none)
+
+- `shared/...` (create | modify) — <brief reason> (omit section if none)
 
 ## Considerations
+
 - <Dependencies, ordering, security, data access, migrations, env vars, risks.>
 
 ## QA Scenarios
+
 - <User does X> → <what should happen>
 ```
 
