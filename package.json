@@ -1,0 +1,46 @@
+{
+  "name": "kicks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kicks: full-stack MERN TypeScript e-commerce monorepo",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently --names server,client --prefix-colors blue,magenta \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm run dev --workspace=@kicks/server",
+    "dev:client": "npm run dev --workspace=@kicks/client",
+    "build": "npm run build --workspace=@kicks/shared && npm run build --workspace=@kicks/server && npm run build --workspace=@kicks/client",
+    "build:shared": "npm run build --workspace=@kicks/shared",
+    "build:server": "npm run build --workspace=@kicks/server",
+    "build:client": "npm run build --workspace=@kicks/client",
+    "start": "npm run start --workspace=@kicks/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run typecheck && npm run lint && npm run format:check",
+    "clean": "npm run clean --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.1",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
