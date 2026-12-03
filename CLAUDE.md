@@ -15,11 +15,21 @@ Claude must:
 - Use the documentation relevant to the versions installed in the project.
 - If Context7 has no documentation entry for a required library, explicitly tell the user before proceeding. Do not silently assume or invent API details.
 
+# Frontend Design
+
+These rules apply to every frontend change, however small. Do not bypass them.
+
+- **Mandatory skill:** whenever building, modifying or editing any frontend UI, invoke the `frontend-design` skill before writing code, and read `docs/ui.md`.
+- **Single source of truth:** `docs/ui.md` defines Kicks' visual identity and design system. All pages, features and components must use its approved design tokens and conventions (colours, typography, spacing, border radius, shadows, buttons and other visual conventions). The storefront and admin must share a recognisable Kicks identity, while each layout suits its purpose.
+- **Global aesthetic changes:** when the user requests or approves an aesthetic adjustment, first identify every existing page, component and feature it affects, then apply it consistently across all of them, not only the page being worked on. Change shared design tokens and reusable components instead of adding isolated styling overrides. Avoid duplication and inconsistent decisions, and do not redesign unrelated sections without a reason.
+- **Responsive design:** all frontend work must stay responsive and polished on desktop, tablet and mobile. Check that shared components and design adjustments work at every supported screen size.
+- **Design documentation:** keep `docs/ui.md` updated whenever an approved global design decision changes. Before introducing a new font, colour, spacing value or other major design convention, check the existing design system and get the user's approval.
+
 # Project Docs
 
 - `docs/architecture.md` — Describes the Kicks monorepo architecture, responsibilities of the client, server and shared folder, directory organisation, and naming conventions. Read this before making architectural decisions or creating files that affect project structure.
 - `docs/database.md` — Describes the MongoDB/Mongoose setup, the cached connection, the User, Product, Cart and Order models, schema conventions (strict mode, timestamps, indexes), and customer/admin data-access rules. Read this before creating or changing models, schemas, database queries, or any code that reads or writes user, cart or order data.
-- `docs/ui.md` — Describes the UI design direction (shadcn/ui, Tailwind, Shopify-inspired), the required `frontend-design` skill, component conventions, storefront and admin layout patterns, and design tokens (currently TBD). Read this before building or editing any frontend UI, component or page.
+- `docs/ui.md` — The single source of truth for Kicks' visual identity: the required `frontend-design` skill, UI design direction (shadcn/ui, Tailwind, Shopify-inspired), visual consistency and global aesthetic-change rules, responsive requirements, component conventions, storefront and admin layout patterns, approved design tokens (colour, typography, layout) and imagery rules. Read this before building, modifying or editing any frontend UI, component or page.
 - `docs/auth.md` — Describes JWT authentication, bcrypt password hashing, the `customer` and `admin` roles, server-side route protection, and client-side role handling for UI visibility. Read this before working on login, signup, tokens, auth middleware, protected routes, or any admin-only feature.
 - `docs/api.md` — Describes the REST API conventions (`/api` routes, plural resource names, HTTP verbs and status codes), the standard `success`/`data`/`error` response format, thin controllers delegating to services, and public, customer and admin route access. Read this before creating or changing any API route, controller, service, or client code that calls the API.
 - `docs/coding-standards.md` — Describes the TypeScript, formatting and linting, import order, function, async/await, error handling, type safety and shared-type rules for all code. Read this before writing or editing any code in the client, server or shared folders.
