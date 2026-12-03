@@ -1,6 +1,35 @@
-> When building or editing any frontend UI, always use the `frontend-design` skill. Follow its guidance for visual design, layout, typography, spacing, component quality and responsive behaviour.
+> **Required:** whenever building, modifying or editing any frontend UI, always use the `frontend-design` skill. Follow its guidance for visual design, layout, typography, spacing, component quality and responsive behaviour. This requirement must not be bypassed.
 
 # Kicks UI Guidelines
+
+This document is the **single source of truth** for Kicks' visual identity and design system. Every page, feature and component, in both the storefront and the admin area, must follow it.
+
+## Visual Consistency
+
+- Use only the approved design tokens in [Design Tokens](#design-tokens): colours, typography, spacing, border radius, shadows, buttons and other visual conventions.
+- Where a convention (such as shadows or button variants) is not yet recorded here, follow the existing shadcn/ui component defaults already in use, and propose a token for approval before introducing a new value.
+- The storefront and the admin interface share one recognisable Kicks identity (the same palette, type, radius and component styling). Their layouts may differ to suit their purpose.
+
+## Applying Aesthetic Changes
+
+When an aesthetic adjustment is requested or approved:
+
+1. First identify every existing page, component and feature it affects.
+2. Apply it consistently across all of them, not only the page currently being worked on.
+3. Make the change in shared design tokens (`client/src/index.css`) and reusable components rather than with isolated, one-off styling overrides.
+4. Avoid duplicated styles and inconsistent design decisions.
+5. Do not redesign unrelated sections without a reason.
+6. If the change alters a global design decision, update this document in the same piece of work.
+
+## Responsive Design
+
+- All frontend work must be responsive and visually polished on desktop, tablet and mobile (see the breakpoints under [Layout](#layout)).
+- Check that shared components and every design adjustment work consistently at all supported screen sizes.
+
+## Changing the Design System
+
+- Keep this document updated whenever an approved global design decision changes.
+- Before introducing a new font, colour, spacing value or other major design convention, check the existing design system here and obtain the user's approval. Record the approved value here before using it.
 
 ## Design Direction
 
@@ -31,11 +60,70 @@
 
 ## Design Tokens
 
-Design tokens are defined as Tailwind design tokens. Values marked TBD are not yet decided; do not invent values or token names until they are established.
+Design tokens are defined as Tailwind design tokens in `client/src/index.css`. Do not invent new values or token names; propose them for approval first and record them here before use.
 
-| Token                  | Value |
-| ---------------------- | ----- |
-| Type scale             | TBD   |
-| Spacing                | TBD   |
-| Border radius          | TBD   |
-| Responsive breakpoints | TBD   |
+**Visual concept:** a colourful, photography-led storefront. The landing page alternates surfaces: a Danfo-yellow hero (the "shoebox", with a Paper shoebox label on it), Paper product sections, and an Ink category section. Use Danfo as a surface, a small accent (such as the category arrow buttons) or the focus ring, never to colour individual words.
+
+### Colour
+
+| Token | Value     | Tailwind utility                         | Use                                                                           |
+| ----- | --------- | ---------------------------------------- | ----------------------------------------------------------------------------- |
+| Paper | `#FFFFFF` | `bg-paper` (= `bg-background`)           | Page background                                                               |
+| Ink   | `#1E2430` | `text-ink` (= `text-foreground`)         | Text, primary buttons, footer                                                 |
+| Danfo | `#F5B700` | `bg-danfo`                               | Hero background, small accents and focus ring; not for coloured headline text |
+| Shelf | `#EEF0F2` | `bg-shelf` (= `bg-muted`)                | Product image placeholders, category tiles                                    |
+| Slate | `#5B6270` | `text-slate` (= `text-muted-foreground`) | Secondary text                                                                |
+
+The shadcn semantic variables (`--primary`, `--foreground`, `--muted`, `--muted-foreground`, `--ring`) map onto these colours.
+
+### Typography
+
+| Token   | Value                                                                                                                               |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Display | Archivo Variable (`@fontsource-variable/archivo/wdth.css`), `font-display`, condensed `font-stretch: 75%`, weight 800, for headings |
+| Body    | Geist Variable (`@fontsource-variable/geist`), `font-sans`                                                                          |
+
+| Type scale step | Size | Tailwind utility |
+| --------------- | ---- | ---------------- |
+| Caption         | 12px | `text-xs`        |
+| Small           | 14px | `text-sm`        |
+| Body            | 16px | `text-base`      |
+| Subhead         | 21px | `text-xl`        |
+| Section title   | 36px | `text-4xl`       |
+| Hero (mobile)   | 48px | `text-5xl`       |
+| Hero (desktop)  | 72px | `text-7xl`       |
+
+Use only these steps.
+
+### Layout
+
+| Token                  | Value                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Spacing                | Tailwind default 4px base (`--spacing: 0.25rem`); sections `py-16` (64px) on mobile, `lg:py-24` (96px) on desktop |
+| Content width          | `max-w-7xl` (1280px), horizontal padding `px-5` on mobile, `md:px-8` from tablet up                               |
+| Border radius          | 4px (`--radius: 0.25rem`) everywhere                                                                              |
+| Responsive breakpoints | Tailwind defaults: `sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px                                               |
+| Alignment              | Left-aligned content                                                                                              |
+
+### Imagery
+
+- All shoe imagery is **real photography**. Do not use illustrations, cartoon graphics or drawn placeholder shoes as product visuals.
+- Images live in `client/public/images` and are served locally. Do not load images from external URLs at runtime.
+- Use only photos with **no visible third-party brand logos or trade dress**, so no real brand appears to be a Kicks product.
+- Product photos are square 900x900 JPEGs in `images/products`, shown with `object-cover`. Category photos are in `images/categories`, framed per tile with an `object-position` class.
+- Record every stock photo in the table below. When real product photos arrive with the products API, replace the temporary ones and update the table.
+
+| File (`client/public/images/`) | Source                                                                                                  | Licence          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------- |
+| `hero-sneakers.jpg`            | Unsplash, https://images.unsplash.com/photo-1560769629-975ec94e6a86                                     | Unsplash License |
+| `categories/running.jpg`       | Pexels, https://www.pexels.com/photo/fit-runner-standing-on-racetrack-in-athletics-arena-3756165/       | Pexels License   |
+| `categories/lifestyle.jpg`     | Unsplash, https://unsplash.com/photos/miWGZ02CLKI                                                       | Unsplash License |
+| `categories/basketball.jpg`    | Pexels, https://www.pexels.com/photo/man-sitting-on-a-basketball-court-18095750/                        | Pexels License   |
+| `categories/training.jpg`      | Pexels, https://www.pexels.com/photo/gym-tools-6740821/                                                 | Pexels License   |
+| `products/stride-runner-2.jpg` | Crop of Pexels 3756165 (above)                                                                          | Pexels License   |
+| `products/ikoyi-low.jpg`       | Pexels, https://www.pexels.com/photo/shallow-focus-photography-of-pair-of-red-low-top-sneakers-1240892/ | Pexels License   |
+| `products/court-classic.jpg`   | Crop of Pexels 18095750 (above)                                                                         | Pexels License   |
+| `products/circuit-trainer.jpg` | Crop of Pexels 6740821 (above)                                                                          | Pexels License   |
+| `products/harbour-canvas.jpg`  | Pexels, https://www.pexels.com/photo/close-up-photo-of-blue-shoes-1447257/                              | Pexels License   |
+
+Both licences allow free commercial use without required attribution. Photographer credits are on each linked page.
