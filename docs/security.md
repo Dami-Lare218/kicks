@@ -19,7 +19,7 @@
 
 ## Rate Limiting
 
-- Apply rate limiting to authentication routes.
+- Apply rate limiting to authentication routes: 10 attempts per IP per 15 minutes. `AUTH_RATE_LIMIT_MAX` may raise this only when `NODE_ENV=test`, for the isolated E2E environment. It is ignored everywhere else (see `docs/testing.md`).
 - Apply rate limiting to checkout routes to help prevent abuse.
 
 ## Security Headers

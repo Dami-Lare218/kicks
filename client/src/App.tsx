@@ -4,6 +4,8 @@ import { Route, Routes } from 'react-router';
 import { StorefrontLayout } from '@/features/layout/storefront-layout';
 import { CatalogPage } from '@/pages/catalog-page';
 import { LandingPage } from '@/pages/landing-page';
+import { LoginPage } from '@/pages/login-page';
+import { SignupPage } from '@/pages/signup-page';
 
 function App(): JSX.Element {
   return (
@@ -11,6 +13,8 @@ function App(): JSX.Element {
       <Route element={<StorefrontLayout />}>
         <Route index element={<LandingPage />} />
         <Route path="products" element={<CatalogPage />} />
+        <Route path="login" element={<LoginPage />} />
+        <Route path="signup" element={<SignupPage />} />
       </Route>
     </Routes>
   );
