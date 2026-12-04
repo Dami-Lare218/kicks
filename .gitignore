@@ -11,6 +11,7 @@ build/
 .env
 .env.*
 !.env.example
+!.env.test.example
 
 # Logs
 logs/
@@ -23,6 +24,9 @@ pnpm-debug.log*
 # Test & coverage output
 coverage/
 .nyc_output/
+test-results/
+playwright-report/
+blob-report/
 
 # Caches
 .cache/

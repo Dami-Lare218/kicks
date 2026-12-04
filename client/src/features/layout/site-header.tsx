@@ -1,6 +1,7 @@
 import { type JSX } from 'react';
 import { Link, NavLink } from 'react-router';
 
+import { UserMenu } from '@/features/auth/user-menu';
 import { cn } from '@/lib/utils';
 
 export function SiteHeader(): JSX.Element {
@@ -13,19 +14,22 @@ export function SiteHeader(): JSX.Element {
         >
           Kicks
         </Link>
-        <nav aria-label="Main">
-          <NavLink
-            to="/products"
-            className={({ isActive }) =>
-              cn(
-                'rounded px-1 py-2 text-base font-medium text-ink underline-offset-8 focus-ring hover:underline',
-                isActive && 'underline decoration-2',
-              )
-            }
-          >
-            Shop
-          </NavLink>
-        </nav>
+        <div className="flex items-center gap-4 sm:gap-6">
+          <nav aria-label="Main">
+            <NavLink
+              to="/products"
+              className={({ isActive }) =>
+                cn(
+                  'rounded px-1 py-2 text-base font-medium text-ink underline-offset-8 focus-ring hover:underline',
+                  isActive && 'underline decoration-2',
+                )
+              }
+            >
+              Shop
+            </NavLink>
+          </nav>
+          <UserMenu />
+        </div>
       </div>
     </header>
   );

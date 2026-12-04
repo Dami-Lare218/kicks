@@ -7,6 +7,36 @@
 - Place unit test files next to the files they test.
 - Use `ts-jest` to run TypeScript unit tests.
 
+## Unit Test Configuration
+
+- Jest and `ts-jest` are installed as root dev dependencies, with `@jest/globals` for the test APIs.
+- The single Jest configuration is `jest.config.js` at the project root.
+- It defines one Jest project per workspace: `shared`, `server` and `client`.
+- Each project:
+  - Matches `src/**/*.test.ts` inside its workspace.
+  - Compiles TypeScript with `ts-jest` using that workspace's own tsconfig (`client` uses `tsconfig.app.json`).
+  - Runs in the Node test environment.
+  - Resets mocks between tests (`clearMocks`, `restoreMocks`).
+  - Maps relative `.js` import specifiers to their `.ts` source, `@kicks/shared` to `shared/src`, and, in `client`, `@/` to `client/src`.
+- Unit test files are excluded from the `server` and `shared` production builds, but are still type-checked by `npm run typecheck`.
+
+## Jest ESM
+
+- Every workspace is native ESM, so `ts-jest` compiles to ESM and Jest runs with Node's `--experimental-vm-modules` flag. The `npm test` script sets this flag.
+- Import test APIs (`describe`, `it`, `expect`, `jest`, hooks) from `@jest/globals`. There are no global Jest types.
+- Do not use `jest.mock()` to mock modules. It is not hoisted in ESM and does not take effect.
+- Mock modules with `jest.unstable_mockModule()`, then load the mocked module and the module under test with a dynamic `await import()` after the mock is registered.
+- Register each module mock once, at the top of the test file, and change its behaviour per test through the mock functions.
+
+## Running Unit Tests
+
+Run these commands from the project root:
+
+- All unit tests: `npm test`
+- One workspace: `npm test -- --selectProjects server` (or `shared`, `client`)
+- One test file: `npm test -- server/src/services/auth-service.test.ts`
+- Watch mode while developing: `npm test -- --watch`
+
 ## End-to-End Tests
 
 - Use Playwright Test for end-to-end testing.
@@ -15,10 +45,55 @@
 - Place `playwright.config.ts` at the project root.
 - The E2E suite must run in CI.
 
+## End-to-End Setup
+
+- `@playwright/test` is a root dev dependency. After `npm install`, install the browser once with `npx playwright install chromium`.
+- `playwright.config.ts` (root) runs `e2e/**/*.spec.ts` in Chromium with no retries and the `list` reporter. Each feature has its own folder, for example `e2e/auth/`, with one spec per QA scenario from `plans/<branch>.md` and a helpers file. Shared E2E support code lives in `e2e/support/`.
+- The config starts two fresh servers and never reuses a running one (`reuseExistingServer: false`):
+  - **API (test):** `npm run start:test --workspace=@kicks/server` on port `5100`, with every variable from `server/.env.test`.
+  - **Client (test):** Vite on port `5174`, with `DEV_API_PROXY_TARGET` pointing `/api` at the test API.
+- The tests never use the dev servers (`5000` and `5173`). The dev API can keep running, but **stop the dev client (`npm run dev`) before running E2E**: Vite allows only one dev server per project, so the test client won't start while the dev client is running.
+- E2E files are type-checked through the root `tsconfig.json` as part of `npm run typecheck`.
+
 ## Test Database
 
 - E2E tests must run against a separate test database.
 - Never run E2E tests against the development or production database.
+- The test database is `kicks-test` in a local MongoDB container defined in `docker-compose.test.yml`, bound to `127.0.0.1:27018`. It needs Docker Desktop to be running.
+- The container stores its data in memory (`tmpfs`), so stopping it deletes every test record.
+- `e2e/support/test-env.ts` verifies `server/.env.test` before any server starts and refuses to run unless:
+  - `NODE_ENV` is `test`;
+  - `MONGODB_URI` is a local `mongodb://` URI for the `kicks-test` database, and not the database in `server/.env`;
+  - `JWT_SECRET` has at least 32 characters;
+  - `PORT` is set and is not `5000`.
+- If the test database is not running, the test API exits at startup (`startup aborted`). It never falls back to another database.
+
+## Test Environment Variables
+
+`server/.env.test` is gitignored. Create it from the committed `server/.env.test.example`, and never reuse values from `server/.env`.
+
+| Variable              | Test value                                | Purpose                                                       |
+| --------------------- | ----------------------------------------- | ------------------------------------------------------------- |
+| `NODE_ENV`            | `test`                                    | Marks the isolated test environment.                          |
+| `PORT`                | `5100`                                    | Test API port, separate from the dev server.                  |
+| `CLIENT_URL`          | `http://localhost:5174`                   | Test client origin.                                           |
+| `MONGODB_URI`         | `mongodb://127.0.0.1:27018/kicks-test`    | The Docker test database only.                                |
+| `JWT_SECRET`          | A generated, test-only secret (32+ chars) | Never a dev or production secret.                             |
+| `JWT_EXPIRES_IN`      | `1d`                                      | Token lifetime.                                               |
+| `AUTH_RATE_LIMIT_MAX` | `1000`                                    | Signup/login attempts per IP per 15 minutes (see note below). |
+
+`AUTH_RATE_LIMIT_MAX` is read by `server/src/middleware/auth-rate-limit.ts`. The default is **10 attempts per 15 minutes**. The override is honoured **only when `NODE_ENV=test`**, where every E2E request comes from one IP. In every other environment it is ignored and the default applies. The rate limiter itself is never disabled.
+
+## Running End-to-End Tests
+
+Run these commands from the project root:
+
+1. Start the test database: `npm run test:db:up` (waits until MongoDB is healthy).
+2. Run the suite: `npm run test:e2e`. To run one feature: `npm run test:e2e -- e2e/auth`.
+3. Stop the database and wipe all test data: `npm run test:db:down`.
+
+- Every test creates its own data (unique `qa-<uuid>@example.test` emails), so a run never depends on what is already in the database.
+- To start from an empty database, run `npm run test:db:down` and then `npm run test:db:up`. Never clean up by connecting to any database other than `kicks-test`.
 
 ## Test Independence
 
