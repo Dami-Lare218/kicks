@@ -1,0 +1,19 @@
+# Isolated MongoDB for the E2E suite only (docs/testing.md).
+# Start: npm run test:db:up    Stop and wipe: npm run test:db:down
+# Data lives in tmpfs (memory), so stopping the container deletes every test record.
+name: kicks-test
+
+services:
+  mongo-test:
+    image: mongo:8
+    container_name: kicks-mongo-test
+    # Bound to localhost on a non-default port, so it never clashes with a dev MongoDB.
+    ports:
+      - '127.0.0.1:27018:27017'
+    tmpfs:
+      - /data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
