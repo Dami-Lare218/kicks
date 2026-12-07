@@ -101,6 +101,20 @@ Run these commands from the project root:
 
 - To start from an empty database, run `npm run test:db:down` and then `npm run test:db:up`. Never clean up by connecting to any database other than `kicks-test`.
 
+## Continuous Integration
+
+GitHub Actions runs `.github/workflows/ci.yml` on every pull request targeting `main` and on every push to `main`. It uses the Node.js version in `.nvmrc`, installs dependencies with `npm ci` and has two jobs:
+
+1. **Check, build and unit tests:** `npm run check`, `npm run build`, then `npm test`.
+2. **E2E (Playwright, kicks-test):** runs only after the first job passes.
+   - Installs Chromium with `npx playwright install --with-deps chromium`.
+   - Creates `server/.env.test` from `server/.env.test.example` with a random, masked `JWT_SECRET` generated for that run. No repository secrets are used.
+   - Starts the `kicks-test` container with `npm run test:db:up` and runs `npm run test:e2e -- --reporter=list,html`. The `test-env.ts` safety checks and `reuseExistingServer: false` apply exactly as they do locally.
+   - Uploads the HTML report as the `playwright-report` artifact, and on failure uploads `test-results/` (traces, screenshots) as `playwright-test-results`. Both are kept for 14 days.
+   - Always stops the container with `npm run test:db:down`.
+
+The workflow has read-only repository permissions, and it never connects to a development or production database.
+
 ## Test Independence
 
 - Every test must be independent.
