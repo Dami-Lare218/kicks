@@ -1,0 +1,208 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { Types } from 'mongoose';
+
+import type { ListedProduct } from './product-service.js';
+
+/** The chained Mongoose query: find().select().sort().limit().lean(). */
+interface QueryChain {
+  select: jest.Mock<(fields: string) => QueryChain>;
+  sort: jest.Mock<(spec: Record<string, 1 | -1>) => QueryChain>;
+  limit: jest.Mock<(count: number) => QueryChain>;
+  lean: jest.Mock<() => Promise<ListedProduct[]>>;
+}
+
+const chain: QueryChain = {
+  select: jest.fn(),
+  sort: jest.fn(),
+  limit: jest.fn(),
+  lean: jest.fn(),
+};
+const find = jest.fn<(filter: Record<string, unknown>) => QueryChain>();
+
+jest.unstable_mockModule('../models/product.js', () => ({ Product: { find } }));
+
+// Load the code under test only after its dependencies are mocked.
+const { listProducts, MAX_LISTED_PRODUCTS, toProductSummary } =
+  await import('./product-service.js');
+
+function listedProduct(overrides: Partial<ListedProduct> = {}): ListedProduct {
+  return {
+    _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60718'),
+    name: 'Stride Runner 2',
+    slug: 'stride-runner-2',
+    price: 8_500_000,
+    category: 'running',
+    imageUrl: '/images/products/stride-runner-2.jpg',
+    variants: [
+      { size: 42, stock: 0 },
+      { size: 40, stock: 3 },
+      { size: 41, stock: 1 },
+    ],
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  find.mockReset();
+  find.mockReturnValue(chain);
+  chain.select.mockReset();
+  chain.select.mockReturnValue(chain);
+  chain.sort.mockReset();
+  chain.sort.mockReturnValue(chain);
+  chain.limit.mockReset();
+  chain.limit.mockReturnValue(chain);
+  chain.lean.mockReset();
+  chain.lean.mockResolvedValue([]);
+});
+
+describe('listProducts', () => {
+  it('queries every product when no category is given', async () => {
+    await listProducts({ sort: 'newest' });
+
+    expect(find).toHaveBeenCalledWith({});
+  });
+
+  it('filters by the requested category', async () => {
+    await listProducts({ category: 'basketball', sort: 'newest' });
+
+    expect(find).toHaveBeenCalledWith({ category: 'basketball' });
+  });
+
+  it('sorts newest first by creation date, with the id as a stable tie-break', async () => {
+    await listProducts({ sort: 'newest' });
+
+    expect(chain.sort).toHaveBeenCalledWith({ createdAt: -1, _id: -1 });
+  });
+
+  it('sorts by price ascending for price-asc', async () => {
+    await listProducts({ sort: 'price-asc' });
+
+    expect(chain.sort).toHaveBeenCalledWith({ price: 1, _id: 1 });
+  });
+
+  it('sorts by price descending for price-desc', async () => {
+    await listProducts({ category: 'running', sort: 'price-desc' });
+
+    expect(find).toHaveBeenCalledWith({ category: 'running' });
+    expect(chain.sort).toHaveBeenCalledWith({ price: -1, _id: -1 });
+  });
+
+  it('selects only the listing fields, never the description', async () => {
+    await listProducts({ sort: 'newest' });
+
+    const fields = chain.select.mock.calls[0]?.[0] ?? '';
+    expect(fields.split(' ').sort()).toEqual(
+      ['category', 'imageUrl', 'name', 'price', 'slug', 'variants'].sort(),
+    );
+    expect(fields).not.toContain('description');
+  });
+
+  it('caps the listing at the maximum number of products and reads lean documents', async () => {
+    await listProducts({ sort: 'newest' });
+
+    expect(MAX_LISTED_PRODUCTS).toBe(100);
+    expect(chain.limit).toHaveBeenCalledWith(100);
+    expect(chain.lean).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the products as summaries, in the order the database returned them', async () => {
+    chain.lean.mockResolvedValue([
+      listedProduct({ _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60001'), slug: 'b-shoe' }),
+      listedProduct({ _id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60002'), slug: 'a-shoe' }),
+    ]);
+
+    const products = await listProducts({ sort: 'price-asc' });
+
+    expect(products.map((product) => product.slug)).toEqual(['b-shoe', 'a-shoe']);
+    expect(products.map((product) => product.id)).toEqual([
+      '64b7f0c2a1b2c3d4e5f60001',
+      '64b7f0c2a1b2c3d4e5f60002',
+    ]);
+  });
+
+  it('returns an empty list when nothing matches', async () => {
+    await expect(listProducts({ category: 'training', sort: 'newest' })).resolves.toEqual([]);
+  });
+
+  it('passes a database failure on to the caller', async () => {
+    chain.lean.mockRejectedValue(new Error('connection lost'));
+
+    await expect(listProducts({ sort: 'newest' })).rejects.toThrow('connection lost');
+  });
+});
+
+describe('toProductSummary', () => {
+  it('maps a product to the public card shape', () => {
+    expect(toProductSummary(listedProduct())).toEqual({
+      id: '64b7f0c2a1b2c3d4e5f60718',
+      name: 'Stride Runner 2',
+      slug: 'stride-runner-2',
+      price: 8_500_000,
+      category: 'running',
+      imageUrl: '/images/products/stride-runner-2.jpg',
+      sizes: [
+        { size: 40, inStock: true },
+        { size: 41, inStock: true },
+        { size: 42, inStock: false },
+      ],
+    });
+  });
+
+  it('sorts sizes in ascending order', () => {
+    const summary = toProductSummary(listedProduct());
+
+    expect(summary.sizes.map((size) => size.size)).toEqual([40, 41, 42]);
+  });
+
+  it('marks a size in stock only when its stock is above zero', () => {
+    const summary = toProductSummary(
+      listedProduct({
+        variants: [
+          { size: 39, stock: 1 },
+          { size: 40, stock: 0 },
+        ],
+      }),
+    );
+
+    expect(summary.sizes).toEqual([
+      { size: 39, inStock: true },
+      { size: 40, inStock: false },
+    ]);
+  });
+
+  it('marks every size sold out for a product with no stock', () => {
+    const summary = toProductSummary(
+      listedProduct({
+        variants: [
+          { size: 44, stock: 0 },
+          { size: 43, stock: 0 },
+        ],
+      }),
+    );
+
+    expect(summary.sizes.every((size) => !size.inStock)).toBe(true);
+  });
+
+  it('never exposes stock counts', () => {
+    const summary = toProductSummary(listedProduct());
+
+    expect(JSON.stringify(summary)).not.toContain('stock');
+    expect(summary).not.toHaveProperty('variants');
+  });
+
+  it('returns no sizes for a product without variants', () => {
+    expect(toProductSummary(listedProduct({ variants: [] })).sizes).toEqual([]);
+  });
+
+  it('leaves imageUrl out when the product has no image', () => {
+    expect(toProductSummary(listedProduct({ imageUrl: null }))).not.toHaveProperty('imageUrl');
+  });
+
+  it('does not reorder the original variants array', () => {
+    const product = listedProduct();
+
+    toProductSummary(product);
+
+    expect(product.variants.map((variant) => variant.size)).toEqual([42, 40, 41]);
+  });
+});

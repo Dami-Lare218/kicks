@@ -1,4 +1,11 @@
-import { type ProductSummary } from '@kicks/shared';
+import { type ProductSize, type ProductSummary } from '@kicks/shared';
+
+const EU_SIZES = [39, 40, 41, 42, 43, 44, 45];
+
+/** EU 39–45, with the listed sizes sold out (mirrors the dev seed data). */
+function placeholderSizes(soldOut: number[] = []): ProductSize[] {
+  return EU_SIZES.map((size) => ({ size, inStock: !soldOut.includes(size) }));
+}
 
 /**
  * TEMPORARY placeholder data for the landing page's featured strip.
@@ -16,6 +23,7 @@ export const FEATURED_PRODUCTS: ProductSummary[] = [
     imageUrl: '/images/products/stride-runner-2.jpg',
     price: 8_500_000,
     category: 'running',
+    sizes: placeholderSizes([39, 42, 45]),
   },
   {
     id: 'placeholder-2',
@@ -24,6 +32,7 @@ export const FEATURED_PRODUCTS: ProductSummary[] = [
     imageUrl: '/images/products/ikoyi-low.jpg',
     price: 6_200_000,
     category: 'lifestyle',
+    sizes: placeholderSizes(),
   },
   {
     id: 'placeholder-3',
@@ -32,6 +41,7 @@ export const FEATURED_PRODUCTS: ProductSummary[] = [
     imageUrl: '/images/products/court-classic.jpg',
     price: 11_000_000,
     category: 'basketball',
+    sizes: placeholderSizes([45]),
   },
   {
     id: 'placeholder-4',
@@ -40,6 +50,7 @@ export const FEATURED_PRODUCTS: ProductSummary[] = [
     imageUrl: '/images/products/circuit-trainer.jpg',
     price: 7_450_000,
     category: 'training',
+    sizes: placeholderSizes(),
   },
   {
     id: 'placeholder-5',
@@ -48,5 +59,6 @@ export const FEATURED_PRODUCTS: ProductSummary[] = [
     imageUrl: '/images/products/harbour-canvas.jpg',
     price: 5_500_000,
     category: 'lifestyle',
+    sizes: placeholderSizes(EU_SIZES),
   },
 ];

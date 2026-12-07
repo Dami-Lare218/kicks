@@ -28,6 +28,8 @@ function inheritedEnv(): Record<string, string> {
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
+  // Loads catalogue fixtures into kicks-test (only) before the suite runs.
+  globalSetup: './e2e/support/seed-products.ts',
   fullyParallel: true,
   // One worker: the test API, Vite and bcrypt (cost 12) share the machine, and parallel
   // workers starved each other enough to push a login test past its timeout.

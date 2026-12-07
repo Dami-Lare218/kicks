@@ -1,0 +1,113 @@
+# Continuous integration for the Kicks monorepo (docs/testing.md).
+# The E2E suite runs only against the throwaway kicks-test MongoDB container started on the
+# runner from docker-compose.test.yml. No repository secrets or real databases are used.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Read-only token: the workflow never writes to the repository.
+permissions:
+  contents: read
+
+# A newer push to the same pull request or branch cancels the run in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Check, build and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies from the lockfile
+        run: npm ci
+
+      - name: Typecheck, lint and format check
+        run: npm run check
+
+      - name: Build shared, server and client
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+  e2e:
+    name: E2E (Playwright, kicks-test)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js from .nvmrc
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies from the lockfile
+        run: npm ci
+
+      - name: Install the Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      # server/.env.test is gitignored, so CI builds it from the committed example with a
+      # fresh, random, test-only JWT secret that exists only for this run and is masked in logs.
+      # The example already points at mongodb://127.0.0.1:27018/kicks-test, and
+      # e2e/support/test-env.ts still refuses to run unless that file targets local kicks-test.
+      - name: Create the test environment file
+        run: |
+          cp server/.env.test.example server/.env.test
+          jwt_secret="$(node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))")"
+          echo "::add-mask::${jwt_secret}"
+          sed -i "s|^JWT_SECRET=.*$|JWT_SECRET=${jwt_secret}|" server/.env.test
+
+      - name: Start the kicks-test database
+        run: npm run test:db:up
+
+      - name: Run the E2E suite
+        run: npm run test:e2e -- --reporter=list,html
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+
+      - name: Upload the Playwright HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Traces, screenshots and error context are kept only for failed tests.
+      - name: Upload Playwright test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop the kicks-test database
+        if: ${{ always() }}
+        run: npm run test:db:down

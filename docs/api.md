@@ -41,6 +41,19 @@ No authentication required:
 - Product listing.
 - Product detail.
 
+#### `GET /api/products`
+
+Public catalogue listing.
+
+- **Query (optional):**
+  - `category`: one of `running`, `lifestyle`, `basketball` or `training`;
+  - `sort`: `newest` (the default), `price-asc` or `price-desc`.
+
+  It is validated with the shared `productListQuerySchema` by the `validateQuery` middleware, which stores the parsed query in `res.locals.query` because `req.query` is read-only in Express 5. Unknown keys are ignored.
+
+- **`200`:** `{ success: true, data: { products: ProductSummary[] } }`, at most 100 products. Each product has `id`, `name`, `slug`, `price` (kobo), `category`, `imageUrl` and `sizes: { size, inStock }[]` in ascending size order. Stock counts and descriptions are not included.
+- **`400`:** an unknown or repeated `category` or `sort` value returns `{ success: false, error: 'Validation failed', fieldErrors }`.
+
 ### Customer Routes
 
 Require a valid authentication token:
