@@ -141,3 +141,92 @@ describe('apiRequest', () => {
     });
   });
 });
+
+describe('apiRequest cancellation signal', () => {
+  it('passes the caller signal to fetch', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ success: true, data: { products: [] } }));
+    const controller = new AbortController();
+
+    await apiRequest('/products', { signal: controller.signal });
+
+    expect(firstFetchCall().init.signal).toBe(controller.signal);
+  });
+
+  it('sends a null signal when the caller gives none', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ success: true, data: null }));
+
+    await apiRequest('/products');
+
+    expect(firstFetchCall().init.signal).toBeNull();
+  });
+
+  it('returns the data when a signal is given but never aborted', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ success: true, data: { products: [] } }));
+
+    const data = await apiRequest<{ products: [] }>('/products', {
+      signal: new AbortController().signal,
+    });
+
+    expect(data).toEqual({ products: [] });
+  });
+
+  it('re-throws the original abort error, not a network ApiError, when the request is cancelled', async () => {
+    const controller = new AbortController();
+    const abortError = new DOMException('The operation was aborted.', 'AbortError');
+    fetchMock.mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(abortError);
+    });
+
+    const error = await rejectionOf(apiRequest('/products', { signal: controller.signal }));
+
+    expect(error).toBe(abortError);
+    expect(error).not.toBeInstanceOf(ApiError);
+  });
+
+  it('re-throws the abort reason when the signal was aborted before the request', async () => {
+    const controller = new AbortController();
+    const abortError = new DOMException('The operation was aborted.', 'AbortError');
+    controller.abort(abortError);
+    fetchMock.mockImplementation(() => Promise.reject(abortError));
+
+    const error = await rejectionOf(apiRequest('/products', { signal: controller.signal }));
+
+    expect(error).toBe(abortError);
+    expect(error).not.toBeInstanceOf(ApiError);
+  });
+
+  it('still reports a network failure as ApiError status 0 when the signal was not aborted', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const error = await rejectionOf(
+      apiRequest('/products', { signal: new AbortController().signal }),
+    );
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      status: 0,
+      message: "We couldn't reach Kicks. Check your connection and try again.",
+    });
+  });
+
+  it('still throws an ApiError for an API failure response when a signal is given', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { success: false, error: 'Validation failed', fieldErrors: { category: ['Invalid'] } },
+        400,
+      ),
+    );
+
+    const error = await rejectionOf(
+      apiRequest('/products?category=sandals', { signal: new AbortController().signal }),
+    );
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      status: 400,
+      message: 'Validation failed',
+      fieldErrors: { category: ['Invalid'] },
+    });
+  });
+});

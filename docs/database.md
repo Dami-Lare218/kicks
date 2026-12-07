@@ -18,6 +18,17 @@ Kicks has four core models.
 2. **Product**
    - Represents products available in the store.
    - Supports product variants based on size and stock availability.
+   - Fields (`server/src/models/product.ts`):
+     - `name`;
+     - `slug` (unique, lowercase);
+     - `description`;
+     - `category`: one of `PRODUCT_CATEGORIES` in `shared`;
+     - `price`: a whole number of kobo;
+     - `imageUrl`: a local `/images/...` path;
+     - `variants`: `[{ size, stock }]`, where `size` is an EU shoe size and `stock` is a whole number ≥ 0.
+   - Indexes: `slug` (unique), `{ category, price }` for the category filter and price sort, and `{ createdAt: -1 }` for the default "newest" sort.
+   - Public responses never include stock counts, only `inStock` per size (`ProductSize` in `shared`).
+   - Development data comes from `npm run seed:products --workspace=@kicks/server`, which inserts or updates five products by slug in the database in `server/.env`. It refuses to run in production or against a test database. E2E fixtures are loaded separately into `kicks-test` (see `docs/testing.md`).
 
 3. **Cart**
    - Represents a customer's shopping cart.

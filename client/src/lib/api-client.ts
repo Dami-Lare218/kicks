@@ -21,6 +21,8 @@ export class ApiError extends Error {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  /** Cancels the request, for example when a newer one replaces it. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -43,8 +45,13 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       method: options.method ?? 'GET',
       headers,
       body: options.body === undefined ? null : JSON.stringify(options.body),
+      signal: options.signal ?? null,
     });
-  } catch {
+  } catch (error) {
+    // A cancelled request is not a network failure: let the caller ignore it.
+    if (options.signal?.aborted) {
+      throw error;
+    }
     throw new ApiError(0, NETWORK_ERROR_MESSAGE);
   }
 

@@ -93,6 +93,12 @@ Run these commands from the project root:
 3. Stop the database and wipe all test data: `npm run test:db:down`.
 
 - Every test creates its own data (unique `qa-<uuid>@example.test` emails), so a run never depends on what is already in the database.
+- Catalogue data is the exception. The Playwright `globalSetup` (`e2e/support/seed-products.ts`) clears the `kicks-test` `products` collection and inserts fixed fixtures before every run:
+  - Running, Lifestyle and Basketball products, including sold-out sizes and one fully sold-out product;
+  - no Training products, so the empty state can be tested.
+
+  Product specs only read these fixtures. The setup connects only through `loadTestEnv()`.
+
 - To start from an empty database, run `npm run test:db:down` and then `npm run test:db:up`. Never clean up by connecting to any database other than `kicks-test`.
 
 ## Test Independence
