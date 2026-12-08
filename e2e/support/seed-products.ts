@@ -18,6 +18,9 @@ interface ProductFixture {
   /** Price in kobo. */
   price: number;
   imageUrl: string;
+  /** Extra photos for the detail gallery, after imageUrl. */
+  images: string[];
+  description: string;
   variants: { size: number; stock: number }[];
 }
 
@@ -32,41 +35,52 @@ export const PRODUCT_FIXTURES: ProductFixture[] = [
   {
     name: 'Harbour Canvas',
     slug: 'harbour-canvas',
+    description: 'A low canvas everyday shoe with a soft cotton lining.',
     category: 'lifestyle',
     price: 5_500_000,
     imageUrl: '/images/products/harbour-canvas.jpg',
+    images: [],
     variants: sizesWithStock(0, EU_SIZES),
   },
   {
     name: 'Court Classic',
     slug: 'court-classic',
+    description: 'A high-top basketball shoe with ankle support and a grippy outsole.',
     category: 'basketball',
     price: 11_000_000,
     imageUrl: '/images/products/court-classic.jpg',
+    images: [],
     variants: sizesWithStock(4, [45]),
   },
   {
     name: 'Ikoyi Low',
     slug: 'ikoyi-low',
+    description: 'A clean leather low-top for everyday wear.',
     category: 'lifestyle',
     price: 6_200_000,
     imageUrl: '/images/products/ikoyi-low.jpg',
+    images: [],
     variants: sizesWithStock(8),
   },
   {
     name: 'Stride Runner 2',
     slug: 'stride-runner-2',
+    description: 'A light, cushioned road-running shoe for daily miles.',
     category: 'running',
     price: 8_500_000,
     imageUrl: '/images/products/stride-runner-2.jpg',
+    // The uncropped source photo of stride-runner-2.jpg (docs/ui.md, Imagery): a second view of the same shoe.
+    images: ['/images/categories/running.jpg'],
     variants: sizesWithStock(5, [39, 42, 45]),
   },
   {
     name: 'Tempo Racer',
     slug: 'tempo-racer',
+    description: 'A fast, lightweight racer for tempo runs and race day.',
     category: 'running',
     price: 9_900_000,
     imageUrl: '/images/products/stride-runner-2.jpg',
+    images: [],
     variants: sizesWithStock(3),
   },
 ];
@@ -87,7 +101,7 @@ export default async function seedProductFixtures(): Promise<void> {
     await products.insertMany(
       PRODUCT_FIXTURES.map((fixture, index) => {
         const timestamp = new Date(start + index * MINUTE_MS);
-        return { ...fixture, description: '', createdAt: timestamp, updatedAt: timestamp };
+        return { ...fixture, createdAt: timestamp, updatedAt: timestamp };
       }),
     );
   } finally {

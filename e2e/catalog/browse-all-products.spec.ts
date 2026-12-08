@@ -73,9 +73,8 @@ test.describe('QA-1: A signed-out visitor opens /products and sees every seeded 
     }
     await productCard(page, target.name).click();
 
+    // The card opens that product's detail page.
     await expect(page).toHaveURL(`/products/${target.slug}`);
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Product details coming soon' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: target.name })).toBeVisible();
   });
 });

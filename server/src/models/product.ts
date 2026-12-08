@@ -34,6 +34,8 @@ const productSchema = new Schema(
     },
     /** A local path under client/public, e.g. `/images/products/ikoyi-low.jpg`. */
     imageUrl: { type: String, trim: true },
+    /** Extra local photos shown after `imageUrl` on the detail page. */
+    images: { type: [{ type: String, trim: true }], default: [] },
     variants: { type: [variantSchema], default: [] },
   },
   { strict: true, timestamps: true },

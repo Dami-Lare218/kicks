@@ -95,6 +95,7 @@ Run these commands from the project root:
 - Every test creates its own data (unique `qa-<uuid>@example.test` emails), so a run never depends on what is already in the database.
 - Catalogue data is the exception. The Playwright `globalSetup` (`e2e/support/seed-products.ts`) clears the `kicks-test` `products` collection and inserts fixed fixtures before every run:
   - Running, Lifestyle and Basketball products, including sold-out sizes and one fully sold-out product;
+  - descriptions, a low-stock product (Tempo Racer, 3 pairs per size) and one product with a second gallery photo (Stride Runner 2);
   - no Training products, so the empty state can be tested.
 
   Product specs only read these fixtures. The setup connects only through `loadTestEnv()`.

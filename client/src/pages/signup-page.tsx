@@ -1,16 +1,19 @@
 import { type JSX } from 'react';
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 
 import { AuthPageLayout } from '@/features/auth/auth-page-layout';
+import { getReturnPath } from '@/features/auth/return-path';
 import { SignupForm } from '@/features/auth/signup-form';
 import { useAuth } from '@/features/auth/use-auth';
 
 export function SignupPage(): JSX.Element {
   const { status } = useAuth();
+  const location = useLocation();
 
-  // Signed-in visitors (including straight after signing up) go to the home page.
+  // Signed-in visitors (including straight after signing up) go back where they came from,
+  // such as a product with its chosen size, if that is a safe local path; otherwise home.
   if (status === 'authenticated') {
-    return <Navigate to="/" replace />;
+    return <Navigate to={getReturnPath(location.state)} replace />;
   }
 
   return (

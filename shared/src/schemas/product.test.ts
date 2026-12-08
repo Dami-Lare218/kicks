@@ -1,10 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  LOW_STOCK_THRESHOLD,
   PRODUCT_CATEGORIES,
   PRODUCT_SORTS,
   productCategorySchema,
   productListQuerySchema,
+  productSlugSchema,
   productSortSchema,
 } from './product.js';
 
@@ -101,5 +103,56 @@ describe('productCategorySchema and productSortSchema', () => {
       'training',
     ]);
     expect(productSortSchema.options).toEqual(['newest', 'price-asc', 'price-desc']);
+  });
+});
+
+describe('productSlugSchema', () => {
+  it.each(['stride-runner-2', 'ikoyi-low', 'harbour-canvas', 'a', '42', 'air-2-go'])(
+    'accepts the well-formed slug %s',
+    (slug) => {
+      expect(productSlugSchema.parse(slug)).toBe(slug);
+    },
+  );
+
+  it('accepts a slug of exactly 100 characters', () => {
+    const slug = 'a'.repeat(100);
+
+    expect(productSlugSchema.safeParse(slug).success).toBe(true);
+  });
+
+  it('rejects a slug longer than 100 characters', () => {
+    expect(productSlugSchema.safeParse('a'.repeat(101)).success).toBe(false);
+  });
+
+  it.each([
+    ['an empty string', ''],
+    ['upper-case letters', 'Stride-Runner-2'],
+    ['a space', 'stride runner'],
+    ['an underscore', 'stride_runner'],
+    ['a leading hyphen', '-stride-runner'],
+    ['a trailing hyphen', 'stride-runner-'],
+    ['a double hyphen', 'stride--runner'],
+    ['dots for a parent path', '..'],
+    ['a slash', 'running/stride'],
+    ['an encoded character', 'stride%20runner'],
+    ['a MongoDB operator', '$ne'],
+    ['punctuation', 'bad-slug!'],
+  ])('rejects a slug with %s', (_label, slug) => {
+    expect(productSlugSchema.safeParse(slug).success).toBe(false);
+  });
+
+  it.each([
+    ['a number', 42],
+    ['an operator object', { $ne: 'x' }],
+    ['an array', ['ikoyi-low']],
+    ['null', null],
+  ])('rejects %s instead of a string', (_label, value) => {
+    expect(productSlugSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('LOW_STOCK_THRESHOLD', () => {
+  it('is 3 pairs, as the product detail page promises', () => {
+    expect(LOW_STOCK_THRESHOLD).toBe(3);
   });
 });

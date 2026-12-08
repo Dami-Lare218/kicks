@@ -76,13 +76,13 @@ test.describe('QA-6: On a 375px screen the catalogue fits mobile and works with 
     // Card: reach it with Tab, open it with Enter.
     const firstCard = productCards(page).first();
     const href = await firstCard.getAttribute('href');
+    const name = await firstCard.getByRole('heading').innerText();
     await tabTo(page, firstCard);
     await expectVisibleFocusRing(firstCard);
     await page.keyboard.press('Enter');
 
+    // The card opens that product's detail page.
     await expect(page).toHaveURL(href ?? '');
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Product details coming soon' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   });
 });

@@ -1,16 +1,18 @@
 import { type JSX } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import { loginSchema } from '@kicks/shared';
 
 import { Button } from '@/components/ui/button';
 
 import { FormField } from './form-field';
+import { toReturnState } from './return-path';
 import { useAuth } from './use-auth';
 import { useAuthForm } from './use-auth-form';
 
 export function LoginForm(): JSX.Element {
   const { logIn } = useAuth();
+  const location = useLocation();
   const { values, fieldErrors, formError, isSubmitting, setValue, handleSubmit } = useAuthForm(
     loginSchema,
     { email: '', password: '' },
@@ -60,6 +62,8 @@ export function LoginForm(): JSX.Element {
         New to Kicks?{' '}
         <Link
           to="/signup"
+          // Keep the return path, so switching between login and signup still goes back.
+          state={toReturnState(location.state)}
           className="rounded font-medium text-ink underline underline-offset-4 focus-ring"
         >
           Create an account
