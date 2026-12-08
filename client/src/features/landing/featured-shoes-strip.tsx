@@ -27,11 +27,14 @@ export function FeaturedShoesStrip({ products }: FeaturedShoesStripProps): JSX.E
         </Link>
       </div>
 
+      {/* `relative` makes this scroller the containing block for the cards' absolutely
+          positioned screen-reader text (`sr-only`), so it is clipped with the strip
+          instead of widening the whole page on small screens. */}
       <div
         role="region"
         aria-label="Featured shoes"
         tabIndex={0}
-        className="mx-auto mt-10 max-w-7xl snap-x snap-mandatory scroll-px-5 overflow-x-auto px-5 pb-4 focus-ring md:scroll-px-8 md:px-8 lg:overflow-visible"
+        className="relative mx-auto mt-10 max-w-7xl snap-x snap-mandatory scroll-px-5 overflow-x-auto px-5 pb-4 focus-ring md:scroll-px-8 md:px-8 lg:overflow-visible"
       >
         <ul className="flex gap-4 md:gap-6 lg:grid lg:grid-cols-5">
           {products.map((product) => (

@@ -2,6 +2,7 @@ import { type JSX } from 'react';
 import { Link, NavLink } from 'react-router';
 
 import { UserMenu } from '@/features/auth/user-menu';
+import { CartButton } from '@/features/cart/cart-button';
 import { cn } from '@/lib/utils';
 
 export function SiteHeader(): JSX.Element {
@@ -28,7 +29,10 @@ export function SiteHeader(): JSX.Element {
               Shop
             </NavLink>
           </nav>
-          <UserMenu />
+          <div className="flex items-center gap-1 sm:gap-2">
+            <CartButton />
+            <UserMenu />
+          </div>
         </div>
       </div>
     </header>

@@ -11,5 +11,6 @@
 export { z } from 'zod';
 export * from './constants/currency.js';
 export * from './schemas/auth.js';
+export * from './schemas/cart.js';
 export * from './schemas/product.js';
 export * from './types/api.js';

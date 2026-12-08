@@ -50,6 +50,11 @@ When an aesthetic adjustment is requested or approved:
 1. **Product Grid** — product listings and product cards.
 2. **Product Detail** — product information, images, size selection and stock presentation.
 3. **Cart Drawer** — shopping cart items, quantities and order summary.
+   - It opens from the header bag button, which is shown to signed-in customers. A small Danfo badge on the bag shows the number of pairs.
+   - It is built on the shadcn `Sheet` primitive (`components/ui/sheet.tsx`, Base UI `Dialog`). It slides in from the right on Paper, with an Ink overlay at 40% opacity. It is full width on phones and `sm:max-w-md` from 640px.
+   - Its title is in Archivo at `text-4xl`. Lines are separated by `border-border` dividers. Each line has an 80px Shelf photo tile, a linked name, the EU size, the price, a −/+ stepper and a Remove link.
+   - The summary (subtotal and checkout) is pinned to the bottom.
+   - Flagged lines are dimmed and explain what to do. Quantities and stock messages never show a stock count.
 4. **Checkout** — customer information, shipping details, payment selection and order confirmation.
 
 ## Admin Area Layout Patterns

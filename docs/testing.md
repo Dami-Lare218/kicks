@@ -102,6 +102,29 @@ Run these commands from the project root:
 
 - To start from an empty database, run `npm run test:db:down` and then `npm run test:db:up`. Never clean up by connecting to any database other than `kicks-test`.
 
+## Cart End-to-End Tests
+
+The cart specs live in `e2e/cart/`, with shared helpers in `e2e/cart/cart-helpers.ts`. Each spec covers one QA scenario:
+
+| Spec                                       | Scenario | Purpose                                                                                                                                         |
+| ------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `add-and-persist.spec.ts`                  | QA-1     | Adding from the product page merges a repeated size into one line, and the saved cart survives a reload, logout, login and a new browser.       |
+| `update-remove-empty.spec.ts`              | QA-2     | Changing quantities in the drawer updates the line totals and subtotal; removing every line shows the empty cart and hides the badge.           |
+| `stock-limit.spec.ts`                      | QA-3     | "+" stops at the stock, the API refuses more with `409`, and no stock count is ever shown.                                                      |
+| `auth-and-ownership.spec.ts`               | QA-4     | No cart icon when signed out, `401` without a valid token, and one customer can never see or change another customer's cart.                    |
+| `validation.spec.ts`                       | QA-5     | Invalid payloads return `400` with `fieldErrors`; an unknown product returns `404`.                                                             |
+| `unavailable-loading-error-mobile.spec.ts` | QA-6     | Deleted, sold-out and over-stock lines are flagged and left out of the subtotal; the loading and error states; the drawer at 375px by keyboard. |
+| `line-and-cart-limits.spec.ts`             | QA-7     | A line holds at most 10 pairs and a cart at most 20 lines.                                                                                      |
+| `concurrent-changes.spec.ts`               | QA-8     | Parallel adds, including first adds for a customer with no cart, never duplicate a line or lose an update; the loser gets `409`.                |
+
+`e2e/product-detail/signed-in-add-to-cart.spec.ts` also checks the product page's add to cart.
+
+- **Customers:** every cart test signs up its own unique customer, so carts never collide and no cart cleanup is needed between tests.
+- **Temporary products:** some scenarios need products the fixtures can't provide (a product that is then deleted, a size whose stock changes, a size with more than 10 pairs). These tests insert their own temporary product (`qa-temp-<uuid>` slug) through `insertTempProduct()` in `cart-helpers.ts`, and change it with `setTempProductVariants()`.
+  - The helpers connect only through `loadTestEnv()`, so they reach only the verified `kicks-test` database. They never connect to the development or production database.
+  - Each test deletes its temporary products with `deleteTempProduct()` in a `finally` block, so they are removed even when the test fails. The shared catalogue fixtures are never changed, so catalogue counts are unaffected.
+- **Running only the cart tests:** start the database with `npm run test:db:up`, run `npm run test:e2e -- e2e/cart`, then `npm run test:db:down` to wipe every cart, user and leftover record. Stop the dev client first, as for the full suite. Never use the development seed script (`seed:products`) for E2E data.
+
 ## Continuous Integration
 
 GitHub Actions runs `.github/workflows/ci.yml` on every pull request targeting `main` and on every push to `main`. It uses the Node.js version in `.nvmrc`, installs dependencies with `npm ci` and has two jobs:
