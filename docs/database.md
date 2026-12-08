@@ -32,7 +32,14 @@ Kicks has four core models.
    - Development data comes from `npm run seed:products --workspace=@kicks/server`, which inserts or updates five products by slug in the database in `server/.env`. It refuses to run in production or against a test database. E2E fixtures are loaded separately into `kicks-test` (see `docs/testing.md`).
 
 3. **Cart**
-   - Represents a customer's shopping cart.
+   - Represents a customer's shopping cart: one per user (`server/src/models/cart.ts`).
+   - Fields:
+     - `user`: the owner's ID, with a unique index;
+     - `items`: `[{ product, size, quantity }]`, where a product and size pair appears at most once and `quantity` is a whole number from 1 to `MAX_LINE_QUANTITY` (10). A cart has at most `MAX_CART_LINES` (20) lines.
+   - No price is stored. Each read loads the current products, so prices, line totals and the subtotal (whole kobo) always use today's price.
+   - Lines whose product or size was deleted, sold out, or that hold more than is in stock are kept and flagged (`status`), not changed silently. They are left out of the totals. A customer can always lower a line's quantity, but can only raise it within the stock and the per-size limit.
+   - Cart responses never include stock counts, only `canIncrease` and `lowStock` per line.
+   - The cart is created on the first add. Stock is not reserved by the cart.
 
 4. **Order**
    - Represents customer orders.
@@ -46,6 +53,7 @@ All Mongoose schemas must:
 - Define indexes on frequently queried fields:
   - User email.
   - Product slug.
+  - Cart user.
   - Order user and status.
 
 ## Data Access and Security Rules
