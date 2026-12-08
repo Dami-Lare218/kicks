@@ -25,9 +25,10 @@ Kicks has four core models.
      - `category`: one of `PRODUCT_CATEGORIES` in `shared`;
      - `price`: a whole number of kobo;
      - `imageUrl`: a local `/images/...` path;
+     - `images`: extra local `/images/...` paths for the detail gallery, shown after `imageUrl` (defaults to `[]`);
      - `variants`: `[{ size, stock }]`, where `size` is an EU shoe size and `stock` is a whole number ≥ 0.
    - Indexes: `slug` (unique), `{ category, price }` for the category filter and price sort, and `{ createdAt: -1 }` for the default "newest" sort.
-   - Public responses never include stock counts, only `inStock` per size (`ProductSize` in `shared`).
+   - Public responses never include stock counts, only `inStock` per size (`ProductSize` in `shared`). The product detail endpoint also sends `lowStock` per size (`ProductDetailSize`), which is `true` when 1 to 3 pairs are left (`LOW_STOCK_THRESHOLD`).
    - Development data comes from `npm run seed:products --workspace=@kicks/server`, which inserts or updates five products by slug in the database in `server/.env`. It refuses to run in production or against a test database. E2E fixtures are loaded separately into `kicks-test` (see `docs/testing.md`).
 
 3. **Cart**

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Types } from 'mongoose';
 
-import type { ListedProduct } from './product-service.js';
+import type { DetailedProduct, ListedProduct } from './product-service.js';
 
 /** The chained Mongoose query: find().select().sort().limit().lean(). */
 interface QueryChain {
@@ -19,10 +19,19 @@ const chain: QueryChain = {
 };
 const find = jest.fn<(filter: Record<string, unknown>) => QueryChain>();
 
-jest.unstable_mockModule('../models/product.js', () => ({ Product: { find } }));
+/** The chained Mongoose query: findOne().select().lean(). */
+interface DetailQueryChain {
+  select: jest.Mock<(fields: string) => DetailQueryChain>;
+  lean: jest.Mock<() => Promise<DetailedProduct | null>>;
+}
+
+const detailChain: DetailQueryChain = { select: jest.fn(), lean: jest.fn() };
+const findOne = jest.fn<(filter: Record<string, unknown>) => DetailQueryChain>();
+
+jest.unstable_mockModule('../models/product.js', () => ({ Product: { find, findOne } }));
 
 // Load the code under test only after its dependencies are mocked.
-const { listProducts, MAX_LISTED_PRODUCTS, toProductSummary } =
+const { getProductBySlug, listProducts, MAX_LISTED_PRODUCTS, toProductDetail, toProductSummary } =
   await import('./product-service.js');
 
 function listedProduct(overrides: Partial<ListedProduct> = {}): ListedProduct {
@@ -53,6 +62,12 @@ beforeEach(() => {
   chain.limit.mockReturnValue(chain);
   chain.lean.mockReset();
   chain.lean.mockResolvedValue([]);
+  findOne.mockReset();
+  findOne.mockReturnValue(detailChain);
+  detailChain.select.mockReset();
+  detailChain.select.mockReturnValue(detailChain);
+  detailChain.lean.mockReset();
+  detailChain.lean.mockResolvedValue(null);
 });
 
 describe('listProducts', () => {
@@ -204,5 +219,189 @@ describe('toProductSummary', () => {
     toProductSummary(product);
 
     expect(product.variants.map((variant) => variant.size)).toEqual([42, 40, 41]);
+  });
+});
+
+function detailedProduct(overrides: Partial<DetailedProduct> = {}): DetailedProduct {
+  return {
+    ...listedProduct(),
+    description: 'A light, cushioned road-running shoe for daily miles.',
+    images: ['/images/categories/running.jpg'],
+    ...overrides,
+  };
+}
+
+describe('getProductBySlug', () => {
+  it('finds the product by its exact slug and returns the public detail', async () => {
+    detailChain.lean.mockResolvedValue(detailedProduct());
+
+    const product = await getProductBySlug('stride-runner-2');
+
+    expect(findOne).toHaveBeenCalledWith({ slug: 'stride-runner-2' });
+    expect(product).toMatchObject({
+      id: '64b7f0c2a1b2c3d4e5f60718',
+      slug: 'stride-runner-2',
+      name: 'Stride Runner 2',
+    });
+  });
+
+  it('selects only the detail fields and reads a lean document', async () => {
+    await getProductBySlug('stride-runner-2');
+
+    const fields = detailChain.select.mock.calls[0]?.[0] ?? '';
+    expect(fields.split(' ').sort()).toEqual(
+      ['category', 'description', 'imageUrl', 'images', 'name', 'price', 'slug', 'variants'].sort(),
+    );
+    expect(detailChain.lean).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null when no product has the slug', async () => {
+    detailChain.lean.mockResolvedValue(null);
+
+    await expect(getProductBySlug('no-such-shoe')).resolves.toBeNull();
+  });
+
+  it.each([
+    ['upper-case letters', 'Stride-Runner-2'],
+    ['punctuation', 'Bad_Slug!'],
+    ['a space', 'stride runner'],
+    ['a MongoDB operator', '$ne'],
+    ['an empty slug', ''],
+    ['an over-long slug', 'a'.repeat(101)],
+  ])('returns null for %s without querying the database', async (_label, slug) => {
+    await expect(getProductBySlug(slug)).resolves.toBeNull();
+
+    expect(findOne).not.toHaveBeenCalled();
+  });
+
+  it('passes a database failure on to the caller', async () => {
+    detailChain.lean.mockRejectedValue(new Error('connection lost'));
+
+    await expect(getProductBySlug('stride-runner-2')).rejects.toThrow('connection lost');
+  });
+});
+
+describe('toProductDetail', () => {
+  it('maps a product to the public detail shape', () => {
+    expect(toProductDetail(detailedProduct())).toEqual({
+      id: '64b7f0c2a1b2c3d4e5f60718',
+      name: 'Stride Runner 2',
+      slug: 'stride-runner-2',
+      price: 8_500_000,
+      category: 'running',
+      description: 'A light, cushioned road-running shoe for daily miles.',
+      images: ['/images/products/stride-runner-2.jpg', '/images/categories/running.jpg'],
+      sizes: [
+        { size: 40, inStock: true, lowStock: true },
+        { size: 41, inStock: true, lowStock: true },
+        { size: 42, inStock: false, lowStock: false },
+      ],
+    });
+  });
+
+  it('puts the main photo first, before the extra images', () => {
+    const detail = toProductDetail(
+      detailedProduct({
+        imageUrl: '/images/products/main.jpg',
+        images: ['/images/products/side.jpg', '/images/products/top.jpg'],
+      }),
+    );
+
+    expect(detail.images).toEqual([
+      '/images/products/main.jpg',
+      '/images/products/side.jpg',
+      '/images/products/top.jpg',
+    ]);
+  });
+
+  it('removes duplicate images, keeping the first occurrence', () => {
+    const detail = toProductDetail(
+      detailedProduct({
+        imageUrl: '/images/products/main.jpg',
+        images: [
+          '/images/products/side.jpg',
+          '/images/products/main.jpg',
+          '/images/products/side.jpg',
+        ],
+      }),
+    );
+
+    expect(detail.images).toEqual(['/images/products/main.jpg', '/images/products/side.jpg']);
+  });
+
+  it('drops blank image paths', () => {
+    const detail = toProductDetail(
+      detailedProduct({ imageUrl: '/images/products/main.jpg', images: ['', '   '] }),
+    );
+
+    expect(detail.images).toEqual(['/images/products/main.jpg']);
+  });
+
+  it('uses the extra images when there is no main photo', () => {
+    const detail = toProductDetail(
+      detailedProduct({ imageUrl: null, images: ['/images/products/side.jpg'] }),
+    );
+
+    expect(detail.images).toEqual(['/images/products/side.jpg']);
+  });
+
+  it('returns no images when the product has none, including a document without the field', () => {
+    expect(toProductDetail(detailedProduct({ imageUrl: null, images: [] })).images).toEqual([]);
+    expect(toProductDetail(detailedProduct({ imageUrl: null, images: undefined })).images).toEqual(
+      [],
+    );
+  });
+
+  it('sorts sizes in ascending order without reordering the original variants', () => {
+    const product = detailedProduct();
+
+    const detail = toProductDetail(product);
+
+    expect(detail.sizes.map((size) => size.size)).toEqual([40, 41, 42]);
+    expect(product.variants.map((variant) => variant.size)).toEqual([42, 40, 41]);
+  });
+
+  it.each([
+    { stock: 0, inStock: false, lowStock: false },
+    { stock: 1, inStock: true, lowStock: true },
+    { stock: 2, inStock: true, lowStock: true },
+    { stock: 3, inStock: true, lowStock: true },
+    { stock: 4, inStock: true, lowStock: false },
+    { stock: 25, inStock: true, lowStock: false },
+  ])(
+    'with $stock pairs left, reports inStock $inStock and lowStock $lowStock',
+    ({ stock, inStock, lowStock }) => {
+      const detail = toProductDetail(detailedProduct({ variants: [{ size: 42, stock }] }));
+
+      expect(detail.sizes).toEqual([{ size: 42, inStock, lowStock }]);
+    },
+  );
+
+  it('never exposes exact stock counts or the raw variants', () => {
+    const detail = toProductDetail(
+      detailedProduct({
+        variants: [
+          { size: 40, stock: 2 },
+          { size: 41, stock: 17 },
+        ],
+      }),
+    );
+
+    expect(detail).not.toHaveProperty('variants');
+    for (const size of detail.sizes) {
+      expect(Object.keys(size).sort()).toEqual(['inStock', 'lowStock', 'size']);
+    }
+    const serialised = JSON.stringify(detail);
+    expect(serialised).not.toContain('"stock"');
+    expect(serialised).not.toContain('17');
+  });
+
+  it('uses an empty description when the product has none', () => {
+    expect(toProductDetail(detailedProduct({ description: undefined })).description).toBe('');
+    expect(toProductDetail(detailedProduct({ description: null })).description).toBe('');
+  });
+
+  it('returns no sizes for a product without variants', () => {
+    expect(toProductDetail(detailedProduct({ variants: [] })).sizes).toEqual([]);
   });
 });
