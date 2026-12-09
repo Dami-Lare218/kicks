@@ -9,12 +9,20 @@ const UNEXPECTED_ERROR_MESSAGE = 'Something went wrong. Please try again.';
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: FieldErrors;
+  /** An order the error refers to, when the API names one. */
+  readonly orderId: string | null;
 
-  constructor(status: number, message: string, fieldErrors: FieldErrors = {}) {
+  constructor(
+    status: number,
+    message: string,
+    fieldErrors: FieldErrors = {},
+    orderId: string | null = null,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.orderId = orderId;
   }
 }
 
@@ -63,7 +71,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (!payload.success) {
-    throw new ApiError(response.status, payload.error, payload.fieldErrors);
+    throw new ApiError(
+      response.status,
+      payload.error,
+      payload.fieldErrors,
+      payload.orderId ?? null,
+    );
   }
   return payload.data;
 }

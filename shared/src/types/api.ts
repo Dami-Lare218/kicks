@@ -10,6 +10,8 @@ export interface ApiFailure {
   success: false;
   error: string;
   fieldErrors?: FieldErrors;
+  /** The order an error refers to, for example an earlier checkout whose payment went through. */
+  orderId?: string;
 }
 
 /** The single response format for every API route (docs/api.md). */

@@ -7,11 +7,19 @@ import type { FieldErrors } from '@kicks/shared';
 export class HttpError extends Error {
   readonly status: number;
   readonly fieldErrors: FieldErrors | undefined;
+  /** An order the error refers to, safe to show to its owner. */
+  readonly orderId: string | undefined;
 
-  constructor(status: number, message: string, fieldErrors?: FieldErrors) {
+  constructor(
+    status: number,
+    message: string,
+    fieldErrors?: FieldErrors,
+    options: { orderId?: string } = {},
+  ) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.orderId = options.orderId;
   }
 }

@@ -76,6 +76,8 @@ const CART: Cart = {
       status: 'available',
       canIncrease: true,
       lowStock: false,
+      heldQuantity: 0,
+      heldOrderId: null,
     },
   ],
   itemCount: 2,

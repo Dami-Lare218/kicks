@@ -95,6 +95,20 @@ export function CartProvider({ children }: { children: ReactNode }): JSX.Element
     [requestKey],
   );
 
+  const refresh = useCallback(async (): Promise<void> => {
+    if (!requestKey) {
+      return;
+    }
+    try {
+      applyCart(await fetchCart());
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        logOut();
+      }
+      // Otherwise keep the cart as it was; the next load will catch up.
+    }
+  }, [requestKey, applyCart, logOut]);
+
   /** Runs one change at a time and applies the cart it returns. */
   const runChange = useCallback(
     async (key: string | null, change: () => Promise<Cart>): Promise<void> => {
@@ -182,6 +196,7 @@ export function CartProvider({ children }: { children: ReactNode }): JSX.Element
       isOpen: userId !== null && openFor === userId,
       setOpen,
       retry,
+      refresh,
       isUpdating,
       updatingKey,
       lineError:
@@ -199,6 +214,7 @@ export function CartProvider({ children }: { children: ReactNode }): JSX.Element
     openFor,
     setOpen,
     retry,
+    refresh,
     isUpdating,
     updatingKey,
     lineError,

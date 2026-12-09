@@ -20,6 +20,8 @@ export interface CartContextValue {
   setOpen: (open: boolean) => void;
   /** Loads the cart again, for example after an error. */
   retry: () => void;
+  /** Fetches the latest cart in the background, for example after checkout. */
+  refresh: () => Promise<void>;
   /** True while a change is being saved; cart controls are disabled meanwhile. */
   isUpdating: boolean;
   /** The line being changed, if any. */

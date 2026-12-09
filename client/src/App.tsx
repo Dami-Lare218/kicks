@@ -3,8 +3,10 @@ import { Route, Routes } from 'react-router';
 
 import { StorefrontLayout } from '@/features/layout/storefront-layout';
 import { CatalogPage } from '@/pages/catalog-page';
+import { CheckoutPage } from '@/pages/checkout-page';
 import { LandingPage } from '@/pages/landing-page';
 import { LoginPage } from '@/pages/login-page';
+import { OrderConfirmationPage } from '@/pages/order-confirmation-page';
 import { ProductDetailPage } from '@/pages/product-detail-page';
 import { SignupPage } from '@/pages/signup-page';
 
@@ -17,6 +19,8 @@ function App(): JSX.Element {
         <Route path="products/:slug" element={<ProductDetailPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="signup" element={<SignupPage />} />
+        <Route path="checkout" element={<CheckoutPage />} />
+        <Route path="checkout/confirmation/:orderId" element={<OrderConfirmationPage />} />
       </Route>
     </Routes>
   );

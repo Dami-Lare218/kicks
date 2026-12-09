@@ -82,7 +82,8 @@ Every cart route uses `requireAuth`; a missing, invalid or expired token returns
 
 **`Cart`:** `{ items, itemCount, subtotal, hasIssues }`.
 
-- Each item is `{ productId, size, quantity, product: { name, slug, imageUrl? } | null, unitPrice, lineTotal, status, canIncrease, lowStock }`.
+- Each item is `{ productId, size, quantity, product: { name, slug, imageUrl? } | null, unitPrice, lineTotal, status, canIncrease, lowStock, heldQuantity, heldOrderId }`.
+- `heldQuantity` is the number of pairs locked by a checkout whose payment is in progress (0 when none), and `heldOrderId` is that order's ID (`null` when none). Those pairs can't be lowered or removed until the checkout ends. Pairs above the hold can still be lowered, and the line can be raised within the stock and the 10-pair limit. Held pairs are already reserved for this customer, so they never make a line `sold-out` or `exceeds-stock`.
 - `status` is one of:
   - `available`;
   - `exceeds-stock`: fewer pairs are left than the quantity held;
@@ -100,11 +101,55 @@ Every cart route uses `requireAuth`; a missing, invalid or expired token returns
   - `'Product not found'` for an unknown product;
   - `'Item not in your cart'` for a line that isn't there. Malformed path params give the same `404` without querying.
 - **`409`:** a request that the stock or the limits can't meet. The message never gives a stock count, for example:
+  - "2 pairs of EU 42 are in a payment in progress. You can change them when the payment finishes or is cancelled." when a held line would go below its hold or be removed;
   - "EU 42 is sold out.";
   - "We don't have any more of EU 42 in stock.";
   - "You can have up to 10 pairs of one size.";
   - "Your cart changed. Please try again." when a concurrent change got there first.
 - Stock is checked, but not reserved, when an item is added or changed. Checkout makes the final stock decision.
+
+#### Orders (`/api/orders`)
+
+Every order route uses `requireAuth`. Orders always belong to `req.user`. A malformed `orderId`, or an order owned by someone else, returns `404 'Order not found'`, so whether an order exists is never revealed. Orders whose placement never completed are never returned.
+
+- **`POST /api/orders`** places an order from the server-side cart. It takes `{ checkoutKey, shippingAddress, paymentMethod }` (shared `placeOrderSchema`), where:
+  - `checkoutKey` is a UUID per checkout attempt;
+  - `shippingAddress` has `fullName`, `phone` (a Nigerian mobile number), `addressLine1`, `addressLine2?`, `city` and `state` (one of `NIGERIAN_STATES`);
+  - `paymentMethod` is `flutterwave` or `cod`.
+
+  It is rate-limited (see `docs/security.md`). Responses:
+  - **`201`:** `{ order, payment? }`. A Flutterwave order includes `payment: { checkoutUrl }`, the hosted checkout to send the browser to. A COD order is complete and its pairs have left the cart.
+  - **`200`:** the same `checkoutKey` was already placed, so the same order is returned, never a second one.
+  - **`400`:** validation failed, with `fieldErrors`.
+  - **`409`:**
+    - "Your cart is empty.";
+    - a cart with flagged lines;
+    - "We don't have enough of <name> EU <size> left." (no stock count);
+    - "Your cart changed. Please review it and try again.";
+    - "Checkout is already in progress.";
+    - "Checkout took too long. Please try again.";
+    - "Please try again.";
+    - "Your previous payment went through." with `orderId`, the earlier order that was paid.
+  - **`502`:** "We couldn't start the payment. Your cart is unchanged." The order is cancelled and its stock is released.
+
+- **`GET /api/orders/:orderId`** returns `200 { order }`.
+- **`POST /api/orders/:orderId/payment/verify`** takes `{ transactionId?, redirectStatus? }` (shared `verifyPaymentSchema`). These are the `transaction_id` and `status` from Flutterwave's redirect, and they are only hints: the server verifies the payment with Flutterwave and returns `200 { order }` in its current state. It is rate-limited.
+
+**`Order`:**
+
+- `{ id, number, items, shippingAddress, subtotal, deliveryFee, total, currency, paymentMethod, paymentStatus, status, paymentReference, paymentIssue, placedAt }`;
+- `paymentIssue` is `late-payment`, `amount-mismatch`, `currency-mismatch` or `null`: why a payment is waiting for a refund;
+- amounts are in kobo, and prices are copied when the order is placed;
+- `paymentReference` is the Flutterwave `tx_ref`, or `null`;
+- no other internal payment ID is returned.
+
+#### Payments (`/api/payments`)
+
+- **`POST /api/payments/flutterwave/webhook`** is public, but its `verif-hash` header must match. For `charge.completed` it verifies the transaction with Flutterwave and confirms the order (or flags it for a refund). Responses:
+  - `200 { received: true }` when processed;
+  - `401` for a missing or wrong signature;
+  - `400` for a signed but malformed payload;
+  - `502` when Flutterwave's verify API is temporarily unavailable, so Flutterwave retries (see `docs/payments.md`).
 
 ### Admin Routes
 

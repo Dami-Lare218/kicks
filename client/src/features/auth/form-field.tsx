@@ -1,4 +1,4 @@
-import { type ChangeEvent, type JSX } from 'react';
+import { type ChangeEvent, type HTMLAttributes, type JSX } from 'react';
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -6,11 +6,13 @@ import { Label } from '@/components/ui/label';
 interface FormFieldProps {
   id: string;
   label: string;
-  type: 'text' | 'email' | 'password';
+  type: 'text' | 'email' | 'password' | 'tel';
   value: string;
   autoComplete: string;
   error: string | undefined;
   hint?: string;
+  /** Which on-screen keyboard to show, for example `tel`. */
+  inputMode?: HTMLAttributes<HTMLInputElement>['inputMode'];
   onChange: (value: string) => void;
 }
 
@@ -23,6 +25,7 @@ export function FormField({
   autoComplete,
   error,
   hint,
+  inputMode,
   onChange,
 }: FormFieldProps): JSX.Element {
   const hintId = `${id}-hint`;
@@ -40,6 +43,7 @@ export function FormField({
         type={type}
         value={value}
         autoComplete={autoComplete}
+        inputMode={inputMode}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
         onChange={(event: ChangeEvent<HTMLInputElement>) => {
