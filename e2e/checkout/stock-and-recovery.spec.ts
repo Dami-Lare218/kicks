@@ -75,7 +75,11 @@ test.describe('QA-4: Stock', () => {
       expect(message).toBe(CART_HAS_ISSUES);
       // No stock count is given.
       expect(message).not.toMatch(/\d/);
-      await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+      // The 409 refreshes the cart, which now has issues, so the page replaces the
+      // form (and its brief error alert) with the cart-issues notice: the final state.
+      await expect(page.getByRole('heading', { name: 'Your cart needs a change' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Open your cart' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Place order' })).toBeHidden();
 
       // Refused before any order was written: not even an intent exists.
       expect(await countOrdersFor(customer.userId)).toBe(0);
