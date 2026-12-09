@@ -32,6 +32,7 @@ export function errorHandler(
       success: false,
       error: error.message,
       ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}),
+      ...(error.orderId ? { orderId: error.orderId } : {}),
     });
     return;
   }

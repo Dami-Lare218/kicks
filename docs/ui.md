@@ -56,6 +56,12 @@ When an aesthetic adjustment is requested or approved:
    - The summary (subtotal and checkout) is pinned to the bottom.
    - Flagged lines are dimmed and explain what to do. Quantities and stock messages never show a stock count.
 4. **Checkout** — customer information, shipping details, payment selection and order confirmation.
+   - `/checkout` is for signed-in customers. It uses the page container and a Display title. From `lg` it has two columns: the form on the left (`max-w-2xl`) and a sticky order summary on the right (`26rem`). It is one column on smaller screens, with the summary after the form.
+   - The form has two fieldsets with `text-xl` legends: "Delivery address" (`FormField` inputs at `h-11`, a native state `<select>` styled like them, inline errors) and "Payment".
+   - Payment methods are radio cards: native radios with `accent-ink` and `focus-ring`, a `border-border` card that turns `border-ink` when chosen, a title and a Slate note.
+   - The order summary sits on a Shelf surface: 64px photo tiles, the EU size and pairs per line, then subtotal, "Delivery: Free" and the total, all from the server. The submit button is in the summary.
+   - The confirmation page (`/checkout/confirmation/:orderId`) opens with a status panel. A completed order (paid, or COD placed) sits on a Danfo surface like the hero's shoebox label. Processing, failed and refund states stay on Paper with a border. The address, payment and summary follow.
+   - In the cart drawer, a line held by a payment in progress hides Remove, disables "−" at the held quantity, and links to that order.
 
 ## Admin Area Layout Patterns
 

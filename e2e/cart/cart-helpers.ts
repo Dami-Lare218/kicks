@@ -24,6 +24,9 @@ export interface ApiCartItem {
   status: 'available' | 'exceeds-stock' | 'sold-out' | 'unavailable';
   canIncrease: boolean;
   lowStock: boolean;
+  /** Pairs held by a checkout whose payment is in progress (0 when none). */
+  heldQuantity: number;
+  heldOrderId: string | null;
 }
 
 export interface ApiCart {

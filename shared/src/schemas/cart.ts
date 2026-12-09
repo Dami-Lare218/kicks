@@ -96,6 +96,13 @@ export interface CartItem {
   canIncrease: boolean;
   /** True when 1 to LOW_STOCK_THRESHOLD pairs of this size are left. */
   lowStock: boolean;
+  /**
+   * Pairs of this line locked by a checkout whose payment is in progress (0
+   * when none). They can't be lowered or removed until that checkout ends.
+   */
+  heldQuantity: number;
+  /** The order holding those pairs, or `null`. */
+  heldOrderId: string | null;
 }
 
 /** The signed-in customer's cart, priced with current product prices. */

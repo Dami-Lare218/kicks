@@ -15,9 +15,30 @@ const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 const TEST_DATABASE_NAME = 'kicks-test';
 const MIN_SECRET_LENGTH = 32;
 
+/** The local mock Flutterwave server the E2E suite starts (e2e/support/flutterwave-mock.ts). */
+export const FLUTTERWAVE_MOCK_PORT = 5199;
+export const FLUTTERWAVE_MOCK_URL = `http://localhost:${FLUTTERWAVE_MOCK_PORT}`;
+
+/**
+ * Flutterwave and checkout settings for the test API, forced by the suite. They
+ * override anything in server/.env.test, so the API always talks to the local
+ * mock with dummy Test Mode values and can never reach the real Flutterwave.
+ * None of these is a real credential.
+ */
+export const FORCED_CHECKOUT_VARS: Readonly<Record<string, string>> = {
+  FLW_SECRET_KEY: 'FLWSECK_TEST-e2e-dummy',
+  FLW_WEBHOOK_SECRET_HASH: 'e2e-webhook-secret-hash',
+  FLW_API_BASE_URL: `${FLUTTERWAVE_MOCK_URL}/v3`,
+  CHECKOUT_PAYMENT_WINDOW_MINUTES: '1',
+  RESERVATION_SWEEP_INTERVAL_SECONDS: '2',
+  CHECKOUT_RATE_LIMIT_MAX: '1000',
+};
+
 export interface TestEnv {
-  /** Every variable from server/.env.test, passed to the API server as-is. */
+  /** Every variable from server/.env.test plus FORCED_CHECKOUT_VARS, passed to the API server. */
   vars: Record<string, string>;
+  /** The dummy hash the tests send as a webhook's `verif-hash`. */
+  webhookSecretHash: string;
   mongoUri: string;
   jwtSecret: string;
   apiPort: number;
@@ -93,5 +114,33 @@ export function loadTestEnv(): TestEnv {
     fail('PORT must be set and differ from the dev server port 5000');
   }
 
-  return { vars, mongoUri, jwtSecret, apiPort };
+  const allVars = { ...vars, ...FORCED_CHECKOUT_VARS };
+  assertMockFlutterwave(allVars);
+
+  return {
+    vars: allVars,
+    webhookSecretHash: allVars.FLW_WEBHOOK_SECRET_HASH ?? '',
+    mongoUri,
+    jwtSecret,
+    apiPort,
+  };
+}
+
+/**
+ * Refuses any configuration that could reach the real Flutterwave: the API URL
+ * must be the local mock, and the key must be a dummy Test Mode key.
+ */
+function assertMockFlutterwave(vars: Record<string, string>): void {
+  let apiUrl: URL;
+  try {
+    apiUrl = new URL(vars.FLW_API_BASE_URL ?? '');
+  } catch {
+    fail('FLW_API_BASE_URL must be the local mock Flutterwave URL');
+  }
+  if (!LOCAL_HOSTS.has(apiUrl.hostname) || apiUrl.port !== String(FLUTTERWAVE_MOCK_PORT)) {
+    fail(`FLW_API_BASE_URL must point at the local mock on port ${FLUTTERWAVE_MOCK_PORT}`);
+  }
+  if (!(vars.FLW_SECRET_KEY ?? '').includes('_TEST')) {
+    fail('FLW_SECRET_KEY must be a dummy Test Mode key');
+  }
 }

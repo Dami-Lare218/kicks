@@ -49,7 +49,8 @@ Run these commands from the project root:
 
 - `@playwright/test` is a root dev dependency. After `npm install`, install the browser once with `npx playwright install chromium`.
 - `playwright.config.ts` (root) runs `e2e/**/*.spec.ts` in Chromium with no retries and the `list` reporter. Each feature has its own folder, for example `e2e/auth/`, with one spec per QA scenario from `plans/<branch>.md` and a helpers file. Shared E2E support code lives in `e2e/support/`.
-- The config starts two fresh servers and never reuses a running one (`reuseExistingServer: false`):
+- The config starts three fresh servers and never reuses a running one (`reuseExistingServer: false`):
+  - **Flutterwave (mock):** `e2e/support/flutterwave-mock.ts` on port `5199` (see Checkout End-to-End Tests).
   - **API (test):** `npm run start:test --workspace=@kicks/server` on port `5100`, with every variable from `server/.env.test`.
   - **Client (test):** Vite on port `5174`, with `DEV_API_PROXY_TARGET` pointing `/api` at the test API.
 - The tests never use the dev servers (`5000` and `5173`). The dev API can keep running, but **stop the dev client (`npm run dev`) before running E2E**: Vite allows only one dev server per project, so the test client won't start while the dev client is running.
@@ -72,15 +73,21 @@ Run these commands from the project root:
 
 `server/.env.test` is gitignored. Create it from the committed `server/.env.test.example`, and never reuse values from `server/.env`.
 
-| Variable              | Test value                                | Purpose                                                       |
-| --------------------- | ----------------------------------------- | ------------------------------------------------------------- |
-| `NODE_ENV`            | `test`                                    | Marks the isolated test environment.                          |
-| `PORT`                | `5100`                                    | Test API port, separate from the dev server.                  |
-| `CLIENT_URL`          | `http://localhost:5174`                   | Test client origin.                                           |
-| `MONGODB_URI`         | `mongodb://127.0.0.1:27018/kicks-test`    | The Docker test database only.                                |
-| `JWT_SECRET`          | A generated, test-only secret (32+ chars) | Never a dev or production secret.                             |
-| `JWT_EXPIRES_IN`      | `1d`                                      | Token lifetime.                                               |
-| `AUTH_RATE_LIMIT_MAX` | `1000`                                    | Signup/login attempts per IP per 15 minutes (see note below). |
+| Variable                             | Test value                                | Purpose                                                                               |
+| ------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| `NODE_ENV`                           | `test`                                    | Marks the isolated test environment.                                                  |
+| `PORT`                               | `5100`                                    | Test API port, separate from the dev server.                                          |
+| `CLIENT_URL`                         | `http://localhost:5174`                   | Test client origin.                                                                   |
+| `MONGODB_URI`                        | `mongodb://127.0.0.1:27018/kicks-test`    | The Docker test database only.                                                        |
+| `JWT_SECRET`                         | A generated, test-only secret (32+ chars) | Never a dev or production secret.                                                     |
+| `JWT_EXPIRES_IN`                     | `1d`                                      | Token lifetime.                                                                       |
+| `AUTH_RATE_LIMIT_MAX`                | `1000`                                    | Signup/login attempts per IP per 15 minutes (see note below).                         |
+| `CHECKOUT_RATE_LIMIT_MAX`            | `1000`                                    | Checkout requests per IP per 15 minutes; honoured only when `NODE_ENV=test`.          |
+| `FLW_SECRET_KEY`                     | `FLWSECK_TEST-e2e-dummy`                  | A dummy Test Mode key; it must contain `_TEST`.                                       |
+| `FLW_WEBHOOK_SECRET_HASH`            | A dummy test value                        | Sent by the tests as the webhook's `verif-hash` header.                               |
+| `FLW_API_BASE_URL`                   | `http://localhost:5199/v3`                | A local mock Flutterwave server for the E2E suite, so no request reaches Flutterwave. |
+| `CHECKOUT_PAYMENT_WINDOW_MINUTES`    | `1`                                       | A short payment window, so expiry can be tested quickly.                              |
+| `RESERVATION_SWEEP_INTERVAL_SECONDS` | `2`                                       | A fast sweeper for the expiry tests.                                                  |
 
 `AUTH_RATE_LIMIT_MAX` is read by `server/src/middleware/auth-rate-limit.ts`. The default is **10 attempts per 15 minutes**. The override is honoured **only when `NODE_ENV=test`**, where every E2E request comes from one IP. In every other environment it is ignored and the default applies. The rate limiter itself is never disabled.
 
@@ -124,6 +131,28 @@ The cart specs live in `e2e/cart/`, with shared helpers in `e2e/cart/cart-helper
   - The helpers connect only through `loadTestEnv()`, so they reach only the verified `kicks-test` database. They never connect to the development or production database.
   - Each test deletes its temporary products with `deleteTempProduct()` in a `finally` block, so they are removed even when the test fails. The shared catalogue fixtures are never changed, so catalogue counts are unaffected.
 - **Running only the cart tests:** start the database with `npm run test:db:up`, run `npm run test:e2e -- e2e/cart`, then `npm run test:db:down` to wipe every cart, user and leftover record. Stop the dev client first, as for the full suite. Never use the development seed script (`seed:products`) for E2E data.
+
+## Checkout End-to-End Tests
+
+The checkout specs live in `e2e/checkout/`, with shared helpers in `e2e/checkout/checkout-helpers.ts`. Each spec covers one QA scenario of `plans/feat/checkout.md`:
+
+| Spec                           | Scenario | Purpose                                                                                                                                         |
+| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flutterwave-success.spec.ts`  | QA-1     | Paying through the hosted page; held cart lines while a payment is pending, then paid or cancelled.                                             |
+| `cash-on-delivery.spec.ts`     | QA-2     | COD placement, a repeated `checkoutKey`, and address validation.                                                                                |
+| `empty-cart.spec.ts`           | QA-3     | `409` for an empty cart and the empty checkout page.                                                                                            |
+| `stock-and-recovery.spec.ts`   | QA-4     | Stock gone before placing (cart-issues `409`), a race for the last pair (the loser's `409`), sweeper expiry and crash recovery, the safety net. |
+| `auth-and-ownership.spec.ts`   | QA-5     | Signed-out redirect, `401`, and `404` for another customer's order.                                                                             |
+| `failure-and-webhooks.spec.ts` | QA-6     | Cancelled and failed payments, the checkout link, webhook signatures, duplicates, late payment, crash.                                          |
+| `payment-mismatch.spec.ts`     | QA-7     | Underpaid or wrong-currency successful payments, by webhook, customer return and sweeper.                                                       |
+| `checkout-rate-limit.spec.ts`  | QA-8     | `429` past the per-IP checkout limit; reading orders and the webhook are not limited.                                                           |
+
+- **Mock Flutterwave:** `e2e/support/flutterwave-mock.ts` stands in for the Flutterwave v3 API on `http://localhost:5199/v3`. It creates hosted links, verifies transactions by ID and reference, disables links, and serves a fake hosted page whose "Pay now" and "Cancel payment" links redirect back as Flutterwave does. Tests set outcomes (any status, amount or currency) and read what the server asked for through its `/__control/*` endpoints. It only accepts dummy `_TEST` keys.
+- **Forced settings:** `FORCED_CHECKOUT_VARS` in `e2e/support/test-env.ts` gives the test API the dummy Flutterwave key and hash, the mock URL, a 1-minute payment window, a 2-second sweeper and a checkout limit of 1000. They override `server/.env.test`. `loadTestEnv()` refuses to run unless the Flutterwave URL is the local mock and the key is a `_TEST` key, so no E2E run can reach the real Flutterwave.
+- **Time and crashes:** instead of waiting a full payment window, the expiry tests move an order's `reservationExpiresAt` (and its product holds) into the past in `kicks-test`. Crash scenarios insert the stuck order and holds directly. Both go only through `loadTestEnv()`.
+- **Temporary products:** every checkout test uses its own `qa-temp-<uuid>` products, deleted in `finally`, so the shared catalogue fixtures and their stock never change.
+- **Rate limiting:** every request comes from one IP and shares the checkout limit, so `checkout-rate-limit.spec.ts` runs in its own Playwright project (`checkout-rate-limit`) that depends on the `chromium` project and runs after it. If an earlier test fails, Playwright skips it; run it alone with `npx playwright test --project=checkout-rate-limit --no-deps`.
+- **Running only the checkout tests:** `npm run test:db:up`, then `npm run test:e2e -- e2e/checkout --project=chromium` (QA-1 to QA-7) and `npm run test:e2e -- --project=checkout-rate-limit --no-deps` (QA-8), then `npm run test:db:down`. A path filter alone runs the whole suite, because Playwright always runs a dependency project (`chromium`) in full.
 
 ## Continuous Integration
 

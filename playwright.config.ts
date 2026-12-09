@@ -4,10 +4,17 @@
 // so a running dev server (and its development database) can never be hit by the tests.
 import { defineConfig, devices } from '@playwright/test';
 
-import { loadTestEnv } from './e2e/support/test-env.ts';
+import { FLUTTERWAVE_MOCK_URL, loadTestEnv } from './e2e/support/test-env.ts';
 
 // Throws before anything starts unless server/.env.test targets the local kicks-test database.
+// testEnv.vars also forces the dummy Flutterwave settings that point at the local mock.
 const testEnv = loadTestEnv();
+/**
+ * The checkout rate-limit spec exhausts the per-IP checkout limit, which every
+ * test shares (all requests come from one IP). It runs in its own project,
+ * after every other test, so it can never block them.
+ */
+const RATE_LIMIT_SPEC = /checkout[\\/]checkout-rate-limit\.spec\.ts$/;
 
 const CLIENT_PORT = 5174;
 const CLIENT_URL = `http://localhost:${CLIENT_PORT}`;
@@ -45,9 +52,23 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+      testIgnore: RATE_LIMIT_SPEC,
+    },
+    {
+      name: 'checkout-rate-limit',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: RATE_LIMIT_SPEC,
+      dependencies: ['chromium'],
     },
   ],
   webServer: [
+    {
+      name: 'Flutterwave (mock)',
+      command: 'npx tsx e2e/support/flutterwave-mock.ts',
+      url: `${FLUTTERWAVE_MOCK_URL}/__control/health`,
+      reuseExistingServer: false,
+      timeout: SERVER_START_TIMEOUT_MS,
+    },
     {
       name: 'API (test)',
       command: 'npm run start:test --workspace=@kicks/server',

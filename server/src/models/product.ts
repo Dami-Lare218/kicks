@@ -19,6 +19,24 @@ const variantSchema = new Schema(
   { _id: false },
 );
 
+/**
+ * A stock hold taken by an order at checkout. It is pushed in the same atomic
+ * update that decrements `variants[].stock`, so stock is never taken without a
+ * record of which order holds it and until when. Stock itself lives only in
+ * `variants[].stock`; these records are the audit trail used to release or
+ * commit holds exactly once (services/stock-service.ts).
+ */
+const reservationSchema = new Schema(
+  {
+    order: { type: Schema.Types.ObjectId, ref: 'Order', required: true },
+    size: { type: Number, required: true, min: 1 },
+    quantity: { type: Number, required: true, min: 1 },
+    /** When the hold lapses; used by the reservation sweeper to find forgotten holds. */
+    expiresAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const productSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -37,6 +55,8 @@ const productSchema = new Schema(
     /** Extra local photos shown after `imageUrl` on the detail page. */
     images: { type: [{ type: String, trim: true }], default: [] },
     variants: { type: [variantSchema], default: [] },
+    /** Checkout holds. Never sent in any response; admin stock edits must leave it alone. */
+    reservations: { type: [reservationSchema], default: [] },
   },
   { strict: true, timestamps: true },
 );
@@ -46,6 +66,10 @@ productSchema.index({ slug: 1 }, { unique: true });
 productSchema.index({ category: 1, price: 1 });
 // Default "newest" sort.
 productSchema.index({ createdAt: -1 });
+// The reservation sweeper's safety net for expired holds.
+productSchema.index({ 'reservations.expiresAt': 1 });
+// Finding every product an order holds stock on.
+productSchema.index({ 'reservations.order': 1 });
 
 export type ProductFields = InferSchemaType<typeof productSchema>;
 

@@ -53,6 +53,8 @@ export function CartLine({ item }: CartLineProps): JSX.Element {
   const note = lineNote(item);
   const error = lineError?.key === key ? lineError.message : null;
   const isBuyable = item.status === 'available' || item.status === 'exceeds-stock';
+  // Pairs in a checkout whose payment is in progress can't be lowered or removed.
+  const isHeld = item.heldQuantity > 0;
 
   return (
     <li
@@ -114,12 +116,29 @@ export function CartLine({ item }: CartLineProps): JSX.Element {
           </p>
         ) : null}
 
+        {isHeld && item.heldOrderId ? (
+          <p className="text-sm text-ink">
+            {item.heldQuantity === 1
+              ? '1 pair is in a payment in progress.'
+              : `${String(item.heldQuantity)} pairs are in a payment in progress.`}{' '}
+            <Link
+              to={`/checkout/confirmation/${encodeURIComponent(item.heldOrderId)}`}
+              onClick={() => {
+                setOpen(false);
+              }}
+              className="rounded font-medium underline underline-offset-4 focus-ring hover:no-underline"
+            >
+              Check payment
+            </Link>
+          </p>
+        ) : null}
+
         <div className="flex items-center justify-between gap-3">
           {isBuyable ? (
             <QuantityStepper
               quantity={item.quantity}
               itemLabel={itemLabel}
-              canDecrease={item.quantity > 1}
+              canDecrease={item.quantity > Math.max(1, item.heldQuantity)}
               canIncrease={item.canIncrease}
               disabled={isUpdating}
               onChange={(quantity) => {
@@ -129,17 +148,19 @@ export function CartLine({ item }: CartLineProps): JSX.Element {
           ) : (
             <span />
           )}
-          <button
-            type="button"
-            aria-label={`Remove ${itemLabel}`}
-            disabled={isUpdating}
-            onClick={() => {
-              void removeItem(item);
-            }}
-            className="rounded px-1 py-2 text-sm font-medium text-ink underline underline-offset-4 focus-ring hover:no-underline disabled:pointer-events-none disabled:text-slate/50"
-          >
-            Remove
-          </button>
+          {isHeld ? null : (
+            <button
+              type="button"
+              aria-label={`Remove ${itemLabel}`}
+              disabled={isUpdating}
+              onClick={() => {
+                void removeItem(item);
+              }}
+              className="rounded px-1 py-2 text-sm font-medium text-ink underline underline-offset-4 focus-ring hover:no-underline disabled:pointer-events-none disabled:text-slate/50"
+            >
+              Remove
+            </button>
+          )}
         </div>
 
         {error ? (

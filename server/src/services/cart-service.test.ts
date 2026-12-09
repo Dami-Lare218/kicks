@@ -43,25 +43,53 @@ const findOneAndUpdate =
     ) => Promise<unknown>
   >();
 
+const cartExists = jest.fn<(filter: Record<string, unknown>) => Promise<unknown>>();
+
+/** Orders read by the cart: pending reconciliations, then the orders behind held lines. */
+interface OrderRef {
+  _id: Types.ObjectId;
+  stockState?: string;
+}
+const ordersQuery = leanChain<OrderRef[]>();
+const orderFind = jest.fn<(filter: Record<string, unknown>) => LeanChain<OrderRef[]>>();
+const markCartReconciled = jest.fn<(orderId: Types.ObjectId) => Promise<unknown>>();
+
 const productsQuery = leanChain<CartProductRecord[]>();
 const productFind = jest.fn<(filter: Record<string, unknown>) => LeanChain<CartProductRecord[]>>();
 const productQuery = leanChain<CartProductRecord | null>();
 const productFindById = jest.fn<(id: string) => LeanChain<CartProductRecord | null>>();
 
 jest.unstable_mockModule('../models/cart.js', () => ({
-  Cart: { findOne: cartFindOne, updateOne, findOneAndUpdate },
+  Cart: { findOne: cartFindOne, updateOne, findOneAndUpdate, exists: cartExists },
 }));
+jest.unstable_mockModule('../models/order.js', () => ({ Order: { find: orderFind } }));
+jest.unstable_mockModule('./order-transitions.js', () => ({ markCartReconciled }));
 jest.unstable_mockModule('../models/product.js', () => ({
   Product: { find: productFind, findById: productFindById },
 }));
 
 // Load the code under test only after its dependencies are mocked.
-const { addItem, getCart, removeItem, toCartItem, toCartView, updateItemQuantity } =
-  await import('./cart-service.js');
+const {
+  acquireCheckoutLease,
+  addItem,
+  finishCartReconcile,
+  getCart,
+  heldLineMessage,
+  holdCartLines,
+  reconcileCartForOrder,
+  releaseCartHolds,
+  releaseCheckoutLease,
+  removeItem,
+  toCartItem,
+  toCartView,
+  updateItemQuantity,
+} = await import('./cart-service.js');
 
 const USER_ID = '64b7f0c2a1b2c3d4e5f60001';
 const PRODUCT_ID = '64b7f0c2a1b2c3d4e5f60718';
 const OTHER_PRODUCT_ID = '64b7f0c2a1b2c3d4e5f60719';
+const ORDER_ID = '64b7f0c2a1b2c3d4e5f60900';
+const OTHER_ORDER_ID = '64b7f0c2a1b2c3d4e5f60901';
 
 function product(overrides: Partial<CartProductRecord> = {}): CartProductRecord {
   return {
@@ -84,15 +112,32 @@ function line(size: number, quantity: number, productId = PRODUCT_ID): StoredCar
   return { product: new Types.ObjectId(productId), size, quantity };
 }
 
+/** A line whose pairs are held by a checkout whose payment is in progress. */
+function heldLine(
+  size: number,
+  quantity: number,
+  heldQuantity: number,
+  orderId = ORDER_ID,
+): StoredCart['items'][number] {
+  return { ...line(size, quantity), heldBy: new Types.ObjectId(orderId), heldQuantity };
+}
+
 function storedCart(...items: StoredCart['items']): StoredCart {
   return { items };
 }
 
-/** The cart read before a change, then the cart read back afterwards. */
+/**
+ * The cart read before a change, then the cart read back afterwards. Building
+ * the cart view reads the cart twice (once to settle checkout holds, once for
+ * the view), so the last cart given is returned for both reads.
+ */
 function cartReads(...reads: (StoredCart | null)[]): void {
-  for (const read of reads) {
+  reads.forEach((read, index) => {
     cartQuery.lean.mockResolvedValueOnce(read);
-  }
+    if (index === reads.length - 1) {
+      cartQuery.lean.mockResolvedValueOnce(read);
+    }
+  });
 }
 
 /** Expects the call to reject with an HttpError of this status and message. */
@@ -136,6 +181,15 @@ beforeEach(() => {
   productQuery.select.mockClear();
   productQuery.lean.mockReset();
   productQuery.lean.mockResolvedValue(product());
+  cartExists.mockReset();
+  cartExists.mockResolvedValue({ _id: new Types.ObjectId() });
+  orderFind.mockReset();
+  orderFind.mockReturnValue(ordersQuery);
+  ordersQuery.select.mockClear();
+  ordersQuery.lean.mockReset();
+  ordersQuery.lean.mockResolvedValue([]);
+  markCartReconciled.mockReset();
+  markCartReconciled.mockResolvedValue(null);
 });
 
 describe('toCartItem', () => {
@@ -156,6 +210,8 @@ describe('toCartItem', () => {
       status: 'available',
       canIncrease: true,
       lowStock: false,
+      heldQuantity: 0,
+      heldOrderId: null,
     });
   });
 
@@ -226,6 +282,8 @@ describe('toCartItem', () => {
       status: 'unavailable',
       canIncrease: false,
       lowStock: false,
+      heldQuantity: 0,
+      heldOrderId: null,
     });
   });
 
@@ -596,7 +654,12 @@ describe('updateItemQuantity', () => {
         user: new Types.ObjectId(USER_ID),
         // The quantity read is part of the filter, so a concurrent change is never overwritten.
         items: {
-          $elemMatch: { product: new Types.ObjectId(PRODUCT_ID), size: 40, quantity: 1 },
+          $elemMatch: {
+            product: new Types.ObjectId(PRODUCT_ID),
+            size: 40,
+            quantity: 1,
+            $or: [{ heldBy: null }, { heldQuantity: { $lte: 4 } }],
+          },
         },
       },
       { $set: { 'items.$.quantity': 4 } },
@@ -698,7 +761,12 @@ describe('updateItemQuantity', () => {
       {
         user: new Types.ObjectId(USER_ID),
         items: {
-          $elemMatch: { product: new Types.ObjectId(PRODUCT_ID), size: 41, quantity: 4 },
+          $elemMatch: {
+            product: new Types.ObjectId(PRODUCT_ID),
+            size: 41,
+            quantity: 4,
+            $or: [{ heldBy: null }, { heldQuantity: { $lte: 3 } }],
+          },
         },
       },
       { $set: { 'items.$.quantity': 3 } },
@@ -756,7 +824,7 @@ describe('updateItemQuantity', () => {
   });
 
   it('rejects with 404 when the line was removed concurrently', async () => {
-    cartReads(storedCart(line(40, 1)));
+    cartReads(storedCart(line(40, 1)), null);
     updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0, upsertedCount: 0 });
 
     await expectHttpError(updateItemQuantity(USER_ID, key, 2), 404, 'Item not in your cart');
@@ -769,11 +837,24 @@ describe('removeItem', () => {
 
     const cart = await removeItem(USER_ID, { productId: PRODUCT_ID, size: '40' });
 
+    const removable = { product: new Types.ObjectId(PRODUCT_ID), size: 40, heldBy: null };
     expect(updateOne).toHaveBeenCalledWith(
-      { user: new Types.ObjectId(USER_ID) },
-      { $pull: { items: { product: new Types.ObjectId(PRODUCT_ID), size: 40 } } },
+      { user: new Types.ObjectId(USER_ID), items: { $elemMatch: removable } },
+      { $pull: { items: removable } },
     );
     expect(cart.items.map((item) => item.size)).toEqual([41]);
+  });
+
+  it('reads the result from matchedCount, because timestamps make modifiedCount 1 even when nothing was pulled', async () => {
+    cartReads(storedCart(line(40, 1)));
+    // What MongoDB reports when the filter misses: the updatedAt $set never runs either.
+    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0, upsertedCount: 0 });
+
+    await expectHttpError(
+      removeItem(USER_ID, { productId: PRODUCT_ID, size: '41' }),
+      404,
+      'Item not in your cart',
+    );
   });
 
   it('removes a deleted product without looking it up first', async () => {
@@ -783,7 +864,7 @@ describe('removeItem', () => {
   });
 
   it('rejects a line that is not in the cart with 404', async () => {
-    updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 0, upsertedCount: 0 });
+    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0, upsertedCount: 0 });
 
     await expectHttpError(
       removeItem(USER_ID, { productId: PRODUCT_ID, size: '40' }),
@@ -799,5 +880,281 @@ describe('removeItem', () => {
       'Item not in your cart',
     );
     expect(updateOne).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkout holds on cart lines', () => {
+  it('counts held pairs as already reserved, so a held line stays available', () => {
+    // EU 41 has 2 left, but the 3 pairs in the cart are already held for this customer.
+    expect(toCartItem(heldLine(41, 3, 3), product())).toMatchObject({
+      status: 'available',
+      heldQuantity: 3,
+      heldOrderId: ORDER_ID,
+    });
+  });
+
+  it('keeps a fully held line available even when the size has sold out since', () => {
+    expect(toCartItem(heldLine(42, 1, 1), product()).status).toBe('available');
+  });
+
+  it('checks only the pairs beyond the hold against the stock left', () => {
+    // 2 held + 3 extra pairs, with only 2 left in EU 41.
+    expect(toCartItem(heldLine(41, 5, 2), product()).status).toBe('exceeds-stock');
+    expect(toCartItem(heldLine(41, 3, 2), product())).toMatchObject({
+      status: 'available',
+      canIncrease: true,
+    });
+  });
+
+  it('ignores a held quantity left without an order', () => {
+    const stale = { ...line(41, 1), heldBy: null, heldQuantity: 1 };
+    expect(toCartItem(stale, product())).toMatchObject({ heldQuantity: 0, heldOrderId: null });
+  });
+
+  it.each([
+    [1, '1 pair of EU 41 is in a payment in progress.'],
+    [2, '2 pairs of EU 41 are in a payment in progress.'],
+  ])('explains a hold of %i in plain words', (held, start) => {
+    expect(heldLineMessage(held, 41)).toMatch(new RegExp(`^${start}`));
+  });
+
+  it('refuses to lower a held line below its held pairs, without writing', async () => {
+    cartReads(storedCart(heldLine(40, 3, 2)));
+
+    await expectHttpError(
+      updateItemQuantity(USER_ID, { productId: PRODUCT_ID, size: '40' }, 1),
+      409,
+      heldLineMessage(2, 40),
+    );
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it('allows a held line to be raised by the pairs the stock can still supply', async () => {
+    // EU 41: 2 held, 2 left in stock, raised to 4.
+    cartReads(storedCart(heldLine(41, 2, 2)), storedCart(heldLine(41, 4, 2)));
+
+    await updateItemQuantity(USER_ID, { productId: PRODUCT_ID, size: '41' }, 4);
+
+    expect(updateOne.mock.calls[0]?.[1]).toEqual({ $set: { 'items.$.quantity': 4 } });
+  });
+
+  it('refuses to raise a held line past the stock left beyond the hold', async () => {
+    cartReads(storedCart(heldLine(41, 2, 2)));
+
+    await expectHttpError(
+      updateItemQuantity(USER_ID, { productId: PRODUCT_ID, size: '41' }, 5),
+      409,
+      "We don't have any more of EU 41 in stock.",
+    );
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it('explains the hold when one lands between the read and the write', async () => {
+    cartReads(storedCart(line(40, 3)), storedCart(heldLine(40, 3, 3)));
+    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0, upsertedCount: 0 });
+
+    await expectHttpError(
+      updateItemQuantity(USER_ID, { productId: PRODUCT_ID, size: '40' }, 2),
+      409,
+      heldLineMessage(3, 40),
+    );
+  });
+
+  it('refuses to remove a held line and says why', async () => {
+    cartReads(storedCart(heldLine(40, 2, 2)));
+    // The filter requires heldBy: null, so a held line matches nothing.
+    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0, upsertedCount: 0 });
+
+    await expectHttpError(
+      removeItem(USER_ID, { productId: PRODUCT_ID, size: '40' }),
+      409,
+      heldLineMessage(2, 40),
+    );
+  });
+
+  it('lets more pairs be added to a held line when the stock beyond the hold allows', async () => {
+    cartReads(storedCart(heldLine(41, 2, 2)), storedCart(heldLine(41, 4, 2)));
+
+    await addItem(USER_ID, { productId: PRODUCT_ID, size: 41, quantity: 2 });
+
+    expect(updateOne.mock.calls[0]?.[1]).toEqual({ $set: { 'items.$.quantity': 4 } });
+  });
+
+  it('refuses to add more pairs to a held line than the stock beyond the hold', async () => {
+    cartReads(storedCart(heldLine(41, 2, 2)));
+
+    await expectHttpError(
+      addItem(USER_ID, { productId: PRODUCT_ID, size: 41, quantity: 3 }),
+      409,
+      "We don't have any more of EU 41 in stock.",
+    );
+    expectNoWrites();
+  });
+});
+
+describe('getCart settling checkout state', () => {
+  it('first takes the pairs of an order whose cart update was interrupted out of the cart', async () => {
+    const orderId = new Types.ObjectId(ORDER_ID);
+    ordersQuery.lean.mockResolvedValueOnce([{ _id: orderId }]);
+
+    await getCart(USER_ID);
+
+    expect(orderFind).toHaveBeenCalledWith({
+      user: new Types.ObjectId(USER_ID),
+      cartState: 'pending',
+    });
+    const [filter, , options] = updateOne.mock.calls[0] ?? [];
+    expect(filter).toEqual({ user: new Types.ObjectId(USER_ID), appliedOrders: { $ne: orderId } });
+    expect(options).toEqual({ updatePipeline: true, timestamps: false });
+    expect(markCartReconciled).toHaveBeenCalledWith(orderId);
+  });
+
+  it('clears holds whose order was released or no longer exists, and keeps live ones', async () => {
+    cartReads(
+      storedCart(
+        heldLine(40, 1, 1, ORDER_ID),
+        heldLine(41, 1, 1, OTHER_ORDER_ID),
+        heldLine(43, 1, 1, '64b7f0c2a1b2c3d4e5f60902'),
+      ),
+    );
+    ordersQuery.lean.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { _id: new Types.ObjectId(ORDER_ID), stockState: 'released' },
+      { _id: new Types.ObjectId(OTHER_ORDER_ID), stockState: 'reserved' },
+    ]);
+
+    await getCart(USER_ID);
+
+    const released = updateOne.mock.calls.map(([filter]) => filter['items.heldBy']);
+    expect(released).toEqual([
+      new Types.ObjectId(ORDER_ID),
+      new Types.ObjectId('64b7f0c2a1b2c3d4e5f60902'),
+    ]);
+    // Only this customer's orders are looked up.
+    expect(orderFind.mock.calls[1]?.[0]).toMatchObject({ user: new Types.ObjectId(USER_ID) });
+  });
+});
+
+describe('cart operations used by checkout', () => {
+  const orderId = new Types.ObjectId(ORDER_ID);
+  const productId = new Types.ObjectId(PRODUCT_ID);
+
+  it('holds every ordered line in one update, only if each still has the quantity read and no hold', async () => {
+    const held = await holdCartLines(USER_ID, orderId, [
+      { product: productId, size: 40, quantity: 2 },
+      { product: productId, size: 41, quantity: 1 },
+    ]);
+
+    expect(held).toBe(true);
+    expect(updateOne).toHaveBeenCalledTimes(1);
+    const [filter, update, options] = updateOne.mock.calls[0] ?? [];
+    expect(filter).toEqual({
+      user: new Types.ObjectId(USER_ID),
+      $and: [
+        { items: { $elemMatch: { product: productId, size: 40, quantity: 2, heldBy: null } } },
+        { items: { $elemMatch: { product: productId, size: 41, quantity: 1, heldBy: null } } },
+      ],
+    });
+    expect(update).toEqual({
+      $set: {
+        'items.$[h0].heldBy': orderId,
+        'items.$[h0].heldQuantity': 2,
+        'items.$[h1].heldBy': orderId,
+        'items.$[h1].heldQuantity': 1,
+      },
+    });
+    expect(options).toEqual({
+      arrayFilters: [
+        { 'h0.product': productId, 'h0.size': 40 },
+        { 'h1.product': productId, 'h1.size': 41 },
+      ],
+    });
+  });
+
+  it('reports that the cart changed when the hold matched nothing', async () => {
+    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0, upsertedCount: 0 });
+
+    await expect(
+      holdCartLines(USER_ID, orderId, [{ product: productId, size: 40, quantity: 2 }]),
+    ).resolves.toBe(false);
+  });
+
+  it('holds nothing for an empty order', async () => {
+    await expect(holdCartLines(USER_ID, orderId, [])).resolves.toBe(false);
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it('releases only this order’s holds and keeps the quantities', async () => {
+    await releaseCartHolds(USER_ID, orderId);
+
+    expect(updateOne).toHaveBeenCalledWith(
+      { user: new Types.ObjectId(USER_ID), 'items.heldBy': orderId },
+      { $unset: { 'items.$[h].heldBy': '', 'items.$[h].heldQuantity': '' } },
+      { arrayFilters: [{ 'h.heldBy': orderId }] },
+    );
+  });
+
+  it('subtracts an order’s held pairs at most once', async () => {
+    await reconcileCartForOrder(USER_ID, orderId);
+
+    const [filter, update] = updateOne.mock.calls[0] ?? [];
+    // The order is recorded in the same write, and the filter skips a cart that already has it.
+    expect(filter).toEqual({ user: new Types.ObjectId(USER_ID), appliedOrders: { $ne: orderId } });
+    expect(JSON.stringify(update)).toContain('"$$line.heldQuantity"');
+    expect(JSON.stringify(update)).toContain('"appliedOrders"');
+  });
+
+  it('marks the order reconciled only after the cart update', async () => {
+    const calls: string[] = [];
+    updateOne.mockImplementation(() => {
+      calls.push('cart');
+      return Promise.resolve({ matchedCount: 1, modifiedCount: 1, upsertedCount: 0 });
+    });
+    markCartReconciled.mockImplementation(() => {
+      calls.push('order');
+      return Promise.resolve(null);
+    });
+
+    await finishCartReconcile(USER_ID, orderId);
+
+    expect(calls).toEqual(['cart', 'order']);
+  });
+
+  it('takes the checkout lease for 30 seconds when it is free or expired', async () => {
+    const now = new Date('2026-12-09T10:00:00.000Z');
+
+    const token = await acquireCheckoutLease(USER_ID, now);
+
+    expect(token).toEqual(new Date('2026-12-09T10:00:30.000Z'));
+    expect(updateOne).toHaveBeenCalledWith(
+      {
+        user: new Types.ObjectId(USER_ID),
+        $or: [{ checkoutLockedUntil: null }, { checkoutLockedUntil: { $lte: now } }],
+      },
+      { $set: { checkoutLockedUntil: token } },
+    );
+  });
+
+  it('reports a lease held by another checkout as locked', async () => {
+    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0, upsertedCount: 0 });
+
+    await expect(acquireCheckoutLease(USER_ID, new Date())).resolves.toBe('locked');
+  });
+
+  it('reports a customer without a cart', async () => {
+    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0, upsertedCount: 0 });
+    cartExists.mockResolvedValue(null);
+
+    await expect(acquireCheckoutLease(USER_ID, new Date())).resolves.toBe('no-cart');
+  });
+
+  it('releases the lease only if it is still the one this checkout took', async () => {
+    const token = new Date('2026-12-09T10:00:30.000Z');
+
+    await releaseCheckoutLease(USER_ID, token);
+
+    expect(updateOne).toHaveBeenCalledWith(
+      { user: new Types.ObjectId(USER_ID), checkoutLockedUntil: token },
+      { $unset: { checkoutLockedUntil: '' } },
+    );
   });
 });

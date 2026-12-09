@@ -1,7 +1,8 @@
 /**
  * Single source of truth for the store currency.
- * Prices are stored as integers in the minor unit (kobo for NGN), which also
- * matches Stripe's amount format. To change currency, edit this file only.
+ * Prices are stored as integers in the minor unit (kobo for NGN). The server
+ * converts to the payment provider's unit in one place (flutterwave-amount.ts).
+ * To change currency, edit this file only.
  */
 export const STORE_CURRENCY = {
   code: 'NGN',

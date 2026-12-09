@@ -40,9 +40,57 @@ Kicks has four core models.
    - Lines whose product or size was deleted, sold out, or that hold more than is in stock are kept and flagged (`status`), not changed silently. They are left out of the totals. A customer can always lower a line's quantity, but can only raise it within the stock and the per-size limit.
    - Cart responses never include stock counts, only `canIncrease` and `lowStock` per line.
    - The cart is created on the first add. Stock is not reserved by the cart.
+   - Checkout fields:
+     - `items[].heldBy` / `items[].heldQuantity`: the order whose payment is in progress and the pairs it locked. They are set only by checkout's conditional update, which locks all ordered lines or none, and cleared when that checkout ends;
+     - `checkoutLockedUntil`: a 30-second per-user checkout lease;
+     - `appliedOrders`: the last 50 orders already taken out of this cart, so reconciliation never subtracts twice.
 
 4. **Order**
-   - Represents customer orders.
+   - Represents customer orders (`server/src/models/order.ts`).
+   - Fields:
+     - `user`;
+     - `checkoutKey` (unique per user);
+     - `items[{ product, name, slug, imageUrl?, size, quantity, unitPrice, lineTotal }]`, copied at order time;
+     - `shippingAddress`;
+     - `subtotal`, `deliveryFee` (0), `total` (kobo) and `currency`;
+     - `paymentMethod` (`flutterwave` | `cod`);
+     - `paymentStatus` (`pending` | `paid` | `failed` | `refund_pending` | `refunded`);
+     - `status` (the fixed order statuses in `docs/payments.md`);
+     - `payment: { txRef, transactionId, verifiedAt, checkoutLink (select: false), resolution? }`. `resolution` is the refund audit record: `{ reason ('late-payment' | 'amount-mismatch' | 'currency-mismatch'), flaggedAt, resolvedAt?, receivedAmountKobo, receivedCurrency, expectedAmountKobo }`;
+     - `stockState`;
+     - `cartState`;
+     - `reservationExpiresAt`;
+     - `placedAt`: `null` until placement completes. Orders without it are never shown to the customer.
+   - `stockState` is one of:
+     - `reserving`: placement is taking stock, under a 2-minute lease;
+     - `reserved`: stock held for an online payment;
+     - `committing` / `committed`: sold;
+     - `releasing` / `released`: cancelled, stock going back.
+   - `cartState` is `none`, `pending` (the ordered pairs must still leave the cart) or `reconciled`.
+   - **State machine:** every change to `stockState`, `paymentStatus`, `status` or `cartState` is one conditional `findOneAndUpdate` in `server/src/services/order-transitions.ts`, whose filter names the expected state (transitions T1–T14 in `plans/feat/checkout.md`). Never `save()` an order or write those fields anywhere else.
+   - Indexes:
+     - `{ user, status }`;
+     - unique `{ user, checkoutKey }`;
+     - unique sparse `payment.txRef` and `payment.transactionId` (never set them to `null`);
+     - `{ stockState, reservationExpiresAt }`;
+     - `{ cartState, updatedAt }`;
+     - `{ user, cartState }`;
+     - `paymentStatus`, partial on `refund_pending`.
+
+### Stock Reservations
+
+- No MongoDB transactions are used: the test container and a default local MongoDB are standalone servers. Consistency comes from single-document atomic updates, unique indexes and one-way state guards.
+- Each product has `reservations: [{ order, size, quantity, expiresAt }]`, indexed on `reservations.expiresAt` and `reservations.order`. Stock still lives only in `variants[].stock`.
+- **Reserving** a line is one `updateOne`. It decrements the stock, conditional on `stock >= quantity`, and pushes the reservation record in the same update. Stock is therefore never taken without a record, and never goes below 0.
+- **Releasing** restores the stock and removes the record in one update, conditional on the record still being there. **Committing** only removes the record. Both are therefore exactly-once and safe to repeat (`server/src/services/stock-service.ts`).
+- **Never touching reservations elsewhere:** product and cart reads select explicit fields, so `reservations` never reaches a response. Admin stock editing must leave `reservations` alone.
+- **Cart reconciliation** is one atomic pipeline update (`updatePipeline: true`, required by Mongoose 9). It subtracts only `heldQuantity` from lines held by the order, removes lines at 0 and adds the order to `appliedOrders`. `GET /api/cart` first finishes any pending reconciliation and clears holds of released orders.
+- **The reservation sweeper** (`server/src/services/reservation-sweeper.ts`) runs at startup and every `RESERVATION_SWEEP_INTERVAL_SECONDS`, and for one customer at checkout and on payment verify. It acts only through the state machine:
+  - it releases expired placements and unpaid expired payments, after verifying with Flutterwave;
+  - it finishes unfinished commits, releases and cart reconciliations;
+  - it cleans up any orphaned product holds.
+
+  Each category has its own query, sorted by `reservationExpiresAt`. Orders that can't progress are skipped for a short in-memory backoff. The product safety net is an aggregation that `$lookup`s each expired hold's order and keeps only holds whose order is not `reserving` or `reserved`.
 
 ## Schema Conventions
 
@@ -54,7 +102,7 @@ All Mongoose schemas must:
   - User email.
   - Product slug.
   - Cart user.
-  - Order user and status.
+  - Order user and status (plus the checkout and sweeper indexes above).
 
 ## Data Access and Security Rules
 

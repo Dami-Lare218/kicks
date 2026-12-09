@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 import type { Cart } from '@kicks/shared';
 
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   SheetContent,
   SheetDescription,
@@ -12,6 +12,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { formatPrice } from '@/lib/format-price';
+import { cn } from '@/lib/utils';
 
 import { CartDrawerSkeleton } from './cart-drawer-skeleton';
 import { CartLine } from './cart-line';
@@ -21,7 +22,7 @@ function pairsLabel(count: number): string {
   return count === 1 ? '1 pair' : `${String(count)} pairs`;
 }
 
-function CartSummary({ cart }: { cart: Cart }): JSX.Element {
+function CartSummary({ cart, onCheckout }: { cart: Cart; onCheckout: () => void }): JSX.Element {
   return (
     <SheetFooter className="border-t border-border px-5 py-5 md:px-6">
       <div className="flex items-baseline justify-between gap-3">
@@ -32,22 +33,29 @@ function CartSummary({ cart }: { cart: Cart }): JSX.Element {
       </div>
       <p className="text-sm text-slate">Delivery and payment are chosen at checkout.</p>
       {cart.hasIssues ? (
-        <p className="text-sm font-medium text-ink">
-          Some items can&apos;t be bought as they are. Update or remove them to check out.
-        </p>
-      ) : null}
-      <Button
-        type="button"
-        size="lg"
-        disabled
-        className="h-12 w-full text-base focus-ring"
-        aria-describedby="checkout-soon"
-      >
-        Checkout
-      </Button>
-      <p id="checkout-soon" className="text-center text-sm text-slate">
-        Checkout opens soon. Your cart is saved to your account.
-      </p>
+        <>
+          <p id="checkout-blocked" className="text-sm font-medium text-ink">
+            Some items can&apos;t be bought as they are. Update or remove them to check out.
+          </p>
+          <Button
+            type="button"
+            size="lg"
+            disabled
+            className="h-12 w-full text-base focus-ring"
+            aria-describedby="checkout-blocked"
+          >
+            Checkout
+          </Button>
+        </>
+      ) : (
+        <Link
+          to="/checkout"
+          onClick={onCheckout}
+          className={cn(buttonVariants({ size: 'lg' }), 'h-12 w-full text-base focus-ring')}
+        >
+          Checkout
+        </Link>
+      )}
     </SheetFooter>
   );
 }
@@ -108,7 +116,14 @@ export function CartDrawer(): JSX.Element {
         ) : null}
       </div>
 
-      {status === 'ready' && hasItems ? <CartSummary cart={cart} /> : null}
+      {status === 'ready' && hasItems ? (
+        <CartSummary
+          cart={cart}
+          onCheckout={() => {
+            setOpen(false);
+          }}
+        />
+      ) : null}
     </SheetContent>
   );
 }
