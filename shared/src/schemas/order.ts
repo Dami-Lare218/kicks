@@ -94,6 +94,26 @@ export interface OrderResult {
   order: Order;
 }
 
+/** The most orders `GET /api/orders` returns, newest first. */
+export const MAX_ORDER_LIST = 50;
+
+/**
+ * One row of the customer's order list: the `Order` fields a list needs, without
+ * the address or item lines (open the order for those).
+ */
+export type OrderSummary = Pick<
+  Order,
+  'id' | 'number' | 'placedAt' | 'total' | 'currency' | 'paymentMethod' | 'paymentStatus' | 'status'
+> & {
+  /** Pairs across all lines (the sum of item quantities). */
+  itemCount: number;
+};
+
+/** `GET /api/orders`: the signed-in customer's placed orders, newest first. */
+export interface OrderListResult {
+  orders: OrderSummary[];
+}
+
 /** `POST /api/orders`: the order, plus where to pay for a Flutterwave order. */
 export interface PlaceOrderResult {
   order: Order;

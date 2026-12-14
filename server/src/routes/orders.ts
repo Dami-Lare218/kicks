@@ -2,7 +2,12 @@ import { Router } from 'express';
 
 import { placeOrderSchema, verifyPaymentSchema } from '@kicks/shared';
 
-import { getOrder, placeOrder, verifyPayment } from '../controllers/orders-controller.js';
+import {
+  getOrder,
+  listOrders,
+  placeOrder,
+  verifyPayment,
+} from '../controllers/orders-controller.js';
 import { checkoutRateLimit } from '../middleware/checkout-rate-limit.js';
 import { requireAuth } from '../middleware/require-auth.js';
 import { validateBody } from '../middleware/validate-body.js';
@@ -15,6 +20,7 @@ export const ordersRouter = Router();
 
 ordersRouter.use(requireAuth);
 
+ordersRouter.get('/', listOrders);
 ordersRouter.post('/', checkoutRateLimit, validateBody(placeOrderSchema), placeOrder);
 ordersRouter.get('/:orderId', getOrder);
 ordersRouter.post(

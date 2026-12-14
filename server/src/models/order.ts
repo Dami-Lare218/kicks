@@ -121,6 +121,9 @@ const orderSchema = new Schema(
 );
 
 orderSchema.index({ user: 1, status: 1 });
+// The customer's order list: their orders, newest first, ties by ID (GET /api/orders).
+// It matches the list's sort exactly, so MongoDB reads the orders in order and stops at the limit.
+orderSchema.index({ user: 1, placedAt: -1, _id: -1 });
 // A repeated submit with the same key finds the same order instead of creating another.
 orderSchema.index({ user: 1, checkoutKey: 1 }, { unique: true });
 orderSchema.index({ 'payment.txRef': 1 }, { unique: true, sparse: true });

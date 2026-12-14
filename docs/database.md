@@ -70,6 +70,7 @@ Kicks has four core models.
    - **State machine:** every change to `stockState`, `paymentStatus`, `status` or `cartState` is one conditional `findOneAndUpdate` in `server/src/services/order-transitions.ts`, whose filter names the expected state (transitions T1–T14 in `plans/feat/checkout.md`). Never `save()` an order or write those fields anywhere else.
    - Indexes:
      - `{ user, status }`;
+     - `{ user: 1, placedAt: -1, _id: -1 }`: the customer's order list (`GET /api/orders`). It matches the list's sort (`placedAt`, then `_id`, both descending) after the user, so each customer's orders are read already in order and the query stops at 50 instead of sorting them in memory;
      - unique `{ user, checkoutKey }`;
      - unique sparse `payment.txRef` and `payment.transactionId` (never set them to `null`);
      - `{ stockState, reservationExpiresAt }`;
@@ -102,7 +103,7 @@ All Mongoose schemas must:
   - User email.
   - Product slug.
   - Cart user.
-  - Order user and status (plus the checkout and sweeper indexes above).
+  - Order user and status, and order user and placement date (plus the checkout and sweeper indexes above).
 
 ## Data Access and Security Rules
 

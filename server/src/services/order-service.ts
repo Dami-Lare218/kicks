@@ -4,9 +4,11 @@
 import { mongo, Types } from 'mongoose';
 
 import {
+  MAX_ORDER_LIST,
   orderIdSchema,
   type CartItem,
   type Order as OrderView,
+  type OrderSummary,
   type PlaceOrderInput,
   type PaymentIssueReason,
   type PlaceOrderResult,
@@ -167,6 +169,53 @@ async function findOwnedPlacedOrder(userId: string, rawOrderId: unknown): Promis
 /** GET /api/orders/:orderId: one of the customer's placed orders. */
 export async function getOrderForUser(userId: string, orderId: unknown): Promise<OrderView> {
   return toOrderView(await findOwnedPlacedOrder(userId, orderId));
+}
+
+/** The stored fields a list row needs; everything else is left in the database. */
+type StoredOrderSummary = Pick<
+  StoredOrder,
+  | '_id'
+  | 'total'
+  | 'currency'
+  | 'paymentMethod'
+  | 'paymentStatus'
+  | 'status'
+  | 'placedAt'
+  | 'createdAt'
+> & { items: Pick<StoredOrder['items'][number], 'quantity'>[] };
+
+const ORDER_SUMMARY_FIELDS =
+  '_id items.quantity total currency paymentMethod paymentStatus status placedAt createdAt';
+
+/** One row of the customer's order list. Like `toOrderView`, no internal payment IDs. */
+export function toOrderSummary(order: StoredOrderSummary): OrderSummary {
+  return {
+    id: order._id.toString(),
+    number: orderNumber(order._id),
+    placedAt: (order.placedAt ?? order.createdAt).toISOString(),
+    total: order.total,
+    currency: order.currency,
+    paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus,
+    status: order.status,
+    itemCount: order.items.reduce((count, item) => count + item.quantity, 0),
+  };
+}
+
+/**
+ * GET /api/orders: the customer's placed orders, newest first, at most
+ * `MAX_ORDER_LIST`. Owned by `userId` only; unfinished placements are left out.
+ */
+export async function listOrdersForUser(userId: string): Promise<OrderSummary[]> {
+  const orders = await Order.find({
+    user: new Types.ObjectId(userId),
+    placedAt: { $ne: null },
+  })
+    .sort({ placedAt: -1, _id: -1 })
+    .limit(MAX_ORDER_LIST)
+    .select(ORDER_SUMMARY_FIELDS)
+    .lean<StoredOrderSummary[]>();
+  return orders.map(toOrderSummary);
 }
 
 // ---------------------------------------------------------------------------

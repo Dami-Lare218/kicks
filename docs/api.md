@@ -132,6 +132,45 @@ Every order route uses `requireAuth`. Orders always belong to `req.user`. A malf
     - "Your previous payment went through." with `orderId`, the earlier order that was paid.
   - **`502`:** "We couldn't start the payment. Your cart is unchanged." The order is cancelled and its stock is released.
 
+- **`GET /api/orders`** lists the signed-in customer's placed orders. It takes no query or body: the owner is always `req.user`, so a customer only ever gets their own orders, and a missing, invalid or expired token returns `401`. Orders whose placement never completed are left out.
+  - **Sorting:** newest first, by `placedAt` (then by ID, so orders placed at the same moment keep a stable order).
+  - **Limit:** at most `MAX_ORDER_LIST` (50) orders, the most recent ones. There is no pagination yet.
+  - **`200`:** `{ success: true, data: { orders: OrderSummary[] } }` (shared `OrderListResult`). A customer with no orders gets `orders: []`.
+
+  For example:
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "orders": [
+        {
+          "id": "6751f0c2a9e4b1d2c3f40a1b",
+          "number": "C3F40A1B",
+          "placedAt": "2026-12-12T14:05:31.000Z",
+          "total": 12500000,
+          "currency": "NGN",
+          "paymentMethod": "flutterwave",
+          "paymentStatus": "paid",
+          "status": "paid",
+          "itemCount": 2
+        },
+        {
+          "id": "6751e7a0a9e4b1d2c3f40912",
+          "number": "C3F40912",
+          "placedAt": "2026-12-10T09:42:07.000Z",
+          "total": 6800000,
+          "currency": "NGN",
+          "paymentMethod": "cod",
+          "paymentStatus": "pending",
+          "status": "pending",
+          "itemCount": 1
+        }
+      ]
+    }
+  }
+  ```
+
 - **`GET /api/orders/:orderId`** returns `200 { order }`.
 - **`POST /api/orders/:orderId/payment/verify`** takes `{ transactionId?, redirectStatus? }` (shared `verifyPaymentSchema`). These are the `transaction_id` and `status` from Flutterwave's redirect, and they are only hints: the server verifies the payment with Flutterwave and returns `200 { order }` in its current state. It is rate-limited.
 
@@ -142,6 +181,13 @@ Every order route uses `requireAuth`. Orders always belong to `req.user`. A malf
 - amounts are in kobo, and prices are copied when the order is placed;
 - `paymentReference` is the Flutterwave `tx_ref`, or `null`;
 - no other internal payment ID is returned.
+
+**`OrderSummary`** (one row of `GET /api/orders`):
+
+- `{ id, number, placedAt, total, currency, paymentMethod, paymentStatus, status, itemCount }`;
+- these fields mean the same as in `Order`, and `total` is in kobo;
+- `itemCount` is the number of pairs across all lines (the sum of the item quantities);
+- the address, item lines and every payment reference are left out. Open the order with `GET /api/orders/:orderId` for those.
 
 #### Payments (`/api/payments`)
 

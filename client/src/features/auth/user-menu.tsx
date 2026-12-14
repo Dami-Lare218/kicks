@@ -1,4 +1,4 @@
-import { ChevronDown, CircleUserRound, LogOut } from 'lucide-react';
+import { ChevronDown, CircleUserRound, LogOut, Package } from 'lucide-react';
 import { type JSX } from 'react';
 import { Link } from 'react-router';
 
@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ORDERS_PATH } from '@/features/orders/order-labels';
 
 import { useAuth } from './use-auth';
 
@@ -60,6 +61,13 @@ export function UserMenu(): JSX.Element {
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem
+          render={<Link to={ORDERS_PATH} />}
+          className="gap-2 px-2 py-2 text-base text-ink"
+        >
+          <Package aria-hidden="true" />
+          My orders
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={logOut} className="gap-2 px-2 py-2 text-base text-ink">
           <LogOut aria-hidden="true" />
           Log out

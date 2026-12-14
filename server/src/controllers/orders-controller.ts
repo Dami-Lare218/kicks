@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 
 import type {
   ApiSuccess,
+  OrderListResult,
   OrderResult,
   PlaceOrderInput,
   PlaceOrderResult,
@@ -12,6 +13,7 @@ import type {
 import { HttpError } from '../lib/http-error.js';
 import {
   getOrderForUser,
+  listOrdersForUser,
   placeOrder as placeOrderService,
   verifyOrderPayment,
 } from '../services/order-service.js';
@@ -36,6 +38,15 @@ export async function placeOrder(
 ): Promise<void> {
   const { result, created } = await placeOrderService(currentUser(req), req.body);
   res.status(created ? 201 : 200).json({ success: true, data: result });
+}
+
+/** GET /api/orders — the signed-in customer's placed orders, newest first. */
+export async function listOrders(
+  req: Request,
+  res: Response<ApiSuccess<OrderListResult>>,
+): Promise<void> {
+  const orders = await listOrdersForUser(currentUser(req).id);
+  res.status(200).json({ success: true, data: { orders } });
 }
 
 /** GET /api/orders/:orderId — one of the signed-in customer's orders. */
