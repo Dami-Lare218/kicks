@@ -62,6 +62,25 @@ When an aesthetic adjustment is requested or approved:
    - The order summary sits on a Shelf surface: 64px photo tiles, the EU size and pairs per line, then subtotal, "Delivery: Free" and the total, all from the server. The submit button is in the summary.
    - The confirmation page (`/checkout/confirmation/:orderId`) opens with a status panel. A completed order (paid, or COD placed) sits on a Danfo surface like the hero's shoebox label. Processing, failed and refund states stay on Paper with a border. The address, payment and summary follow.
    - In the cart drawer, a line held by a payment in progress hides Remove, disables "−" at the held quantity, and links to that order.
+5. **Customer Orders** — the signed-in customer's order history (`client/src/features/orders`).
+   - Both pages are for signed-in customers; a signed-out visitor goes to `/login` and comes back. They are reached from **My orders** in the account menu (lucide `Package` icon, above "Log out").
+   - **My orders** (`/account/orders`) uses the page container and a Display title. Orders are rows separated by `border-border` dividers, like the cart drawer, not cards. Each whole row is one link (`focus-ring`); the order number underlines on hover.
+     - From `lg`, one row per order under Slate `text-sm` column headings: Order, Placed, Items, Payment, Status, Total (right-aligned), and a Slate chevron.
+     - Below `lg`, each order stacks on three lines: the order number and total; the date and pairs in Slate `text-sm`; the payment method and the status pill.
+     - Loading shows Shelf pulse rows in the row shape (`motion-reduce:animate-none`). An error shows a `text-4xl` message and an outline **Try again** button. With no orders, an empty state shows "No orders yet" and a **Shop shoes** button. With 50 orders, a Slate note says only the most recent 50 are shown.
+   - **Order details** (`/account/orders/:orderId`) starts with a "My orders" back link, then a Display title with the order number and a Slate "Placed" date.
+     - It reuses the confirmation page's details block (`OrderDetails`): the order and payment status pills side by side, the delivery address and payment, and the Shelf order summary on the right from `lg` (one column below it).
+     - An online payment that is still unconfirmed adds a Paper notice with a border and an outline **Check payment** button. The page never checks the payment on its own.
+     - An unknown order, a malformed ID or another customer's order all show "We can't find that order".
+   - **Status pills** (`OrderStatusBadge`) show an order status or a payment status. They use existing tokens only: 4px radius, `h-7`, `text-sm` medium, sentence-case labels.
+
+     | Tone     | Look                                     | Used for                                                                          |
+     | -------- | ---------------------------------------- | --------------------------------------------------------------------------------- |
+     | Done     | `bg-danfo text-ink`                      | Order Paid or Delivered; payment Paid                                             |
+     | Progress | `border border-border bg-paper text-ink` | Order Pending, Processing or Shipped; payment Awaiting payment or Pay on delivery |
+     | Closed   | `bg-shelf text-slate`                    | Order Cancelled; payment Payment failed, Refund pending or Refunded               |
+
+     Danfo for a good outcome matches the confirmation page's status panel. An unpaid cash-on-delivery order reads "Pay on delivery", never "Awaiting payment".
 
 ## Admin Area Layout Patterns
 

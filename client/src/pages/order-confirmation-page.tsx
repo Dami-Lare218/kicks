@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/use-auth';
 import { useCart } from '@/features/cart/use-cart';
 import { fetchOrder, verifyPaymentRequest } from '@/features/checkout/checkout-api';
-import { CheckoutSummary } from '@/features/checkout/checkout-summary';
 import { OrderStatusPanel } from '@/features/checkout/order-status-panel';
+import { OrderDetails } from '@/features/orders/order-details';
 import { ApiError } from '@/lib/api-client';
 
 type LoadStatus = 'loading' | 'ready' | 'not-found' | 'error';
@@ -18,11 +18,6 @@ interface Settled {
   status: Exclude<LoadStatus, 'loading'>;
   order: Order | null;
 }
-
-const PAYMENT_METHOD_LABELS: Record<Order['paymentMethod'], string> = {
-  flutterwave: 'Paid online with Flutterwave',
-  cod: 'Cash on delivery',
-};
 
 /**
  * The values Flutterwave adds to the redirect (`status`, `transaction_id`).
@@ -57,51 +52,6 @@ async function loadOrder(
     return verifyPaymentRequest(orderId, {}, signal);
   }
   return order;
-}
-
-function OrderDetails({ order }: { order: Order }): JSX.Element {
-  const address = order.shippingAddress;
-  const paymentLabel =
-    order.paymentMethod === 'flutterwave' && order.paymentStatus !== 'paid'
-      ? 'Online with Flutterwave'
-      : PAYMENT_METHOD_LABELS[order.paymentMethod];
-
-  return (
-    <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16">
-      <dl className="flex flex-col gap-8">
-        <div className="flex flex-col gap-2">
-          <dt className="text-xl font-semibold text-ink">Delivery address</dt>
-          <dd className="flex flex-col text-base text-slate">
-            <span className="text-ink">{address.fullName}</span>
-            <span>{address.addressLine1}</span>
-            {address.addressLine2 ? <span>{address.addressLine2}</span> : null}
-            <span>
-              {address.city}, {address.state}
-            </span>
-            <span className="tabular-nums">{address.phone}</span>
-          </dd>
-        </div>
-        <div className="flex flex-col gap-2">
-          <dt className="text-xl font-semibold text-ink">Payment</dt>
-          <dd className="text-base text-slate">{paymentLabel}</dd>
-        </div>
-      </dl>
-      <CheckoutSummary
-        title="Your order"
-        lines={order.items.map((item) => ({
-          key: `${item.productId}:${String(item.size)}`,
-          name: item.name,
-          imageUrl: item.imageUrl,
-          size: item.size,
-          quantity: item.quantity,
-          lineTotal: item.lineTotal,
-        }))}
-        subtotal={order.subtotal}
-        deliveryFee={order.deliveryFee}
-        total={order.total}
-      />
-    </div>
-  );
 }
 
 /** `/checkout/confirmation/:orderId`: the outcome of a checkout, after COD or Flutterwave. */

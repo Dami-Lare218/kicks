@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { mongo, Types } from 'mongoose';
 
-import type { Cart, CartItem, PaymentMethod, PlaceOrderInput, PublicUser } from '@kicks/shared';
+import {
+  MAX_ORDER_LIST,
+  type Cart,
+  type CartItem,
+  type PaymentMethod,
+  type PlaceOrderInput,
+  type PublicUser,
+} from '@kicks/shared';
 
 import { HttpError } from '../lib/http-error.js';
 import type * as CartService from './cart-service.js';
@@ -155,6 +162,7 @@ const {
   confirmFlutterwavePayment,
   findRecoveryCandidates,
   getOrderForUser,
+  listOrdersForUser,
   placeOrder,
   RECOVERY_BATCH_SIZE,
   recoverCustomerOrders,
@@ -1009,6 +1017,107 @@ describe('getOrderForUser', () => {
     });
     expect(JSON.stringify(view)).not.toContain(TRANSACTION_ID);
     expect(JSON.stringify(view)).not.toContain(CHECKOUT_LINK);
+  });
+});
+
+describe('listOrdersForUser', () => {
+  function orderLine(size: number, quantity: number): StoredOrder['items'][number] {
+    return {
+      product: new Types.ObjectId(PRODUCT_ID),
+      name: 'Stride Runner 2',
+      slug: 'stride-runner-2',
+      size,
+      quantity,
+      unitPrice: TOTAL,
+      lineTotal: TOTAL * quantity,
+    };
+  }
+
+  /** The query `listOrdersForUser` built: its filter and the chained calls. */
+  function listQuery(): { filter: Filter; query: Query<StoredOrder[]> } {
+    return {
+      filter: orderFind.mock.calls[0]?.[0] ?? {},
+      query: orderFind.mock.results[0]?.value as Query<StoredOrder[]>,
+    };
+  }
+
+  it('asks only for this customer’s placed orders, newest first, at most 50', async () => {
+    await listOrdersForUser(USER_ID);
+
+    const { filter, query } = listQuery();
+    expect(filter).toEqual({ user: new Types.ObjectId(USER_ID), placedAt: { $ne: null } });
+    expect(query.sort).toHaveBeenCalledWith({ placedAt: -1, _id: -1 });
+    expect(query.limit).toHaveBeenCalledWith(MAX_ORDER_LIST);
+  });
+
+  it('reads only the summary fields, never payment details or the address', async () => {
+    await listOrdersForUser(USER_ID);
+
+    const fields = listQuery().query.select.mock.calls[0]?.[0] ?? '';
+    expect(fields).not.toMatch(/payment\b|shippingAddress|checkoutKey/);
+    expect(fields.split(' ')).toEqual(
+      expect.arrayContaining(['items.quantity', 'total', 'paymentStatus', 'status', 'placedAt']),
+    );
+  });
+
+  it('returns an empty list for a customer with no orders', async () => {
+    await expect(listOrdersForUser(USER_ID)).resolves.toEqual([]);
+  });
+
+  it('maps each order to a summary, in the order the database returns them', async () => {
+    const newer = storedOrder({
+      _id: NEW_ORDER_ID,
+      placedAt: new Date('2026-12-12T09:00:00.000Z'),
+      paymentMethod: 'cod',
+      items: [orderLine(40, 2), orderLine(42, 1)],
+    });
+    const older = storedOrder({ placedAt: new Date('2026-12-10T09:00:00.000Z') });
+    orderFind.mockImplementation(() => queryOf(() => [newer, older]));
+
+    const orders = await listOrdersForUser(USER_ID);
+
+    expect(orders).toEqual([
+      {
+        id: NEW_ORDER_ID.toString(),
+        number: NEW_ORDER_ID.toString().slice(-8).toUpperCase(),
+        placedAt: '2026-12-12T09:00:00.000Z',
+        total: newer.total,
+        currency: 'NGN',
+        paymentMethod: 'cod',
+        paymentStatus: newer.paymentStatus,
+        status: newer.status,
+        itemCount: 3,
+      },
+      expect.objectContaining({ id: ORDER_ID.toString(), placedAt: '2026-12-10T09:00:00.000Z' }),
+    ]);
+  });
+
+  it('never returns internal payment identifiers, the checkout link or the address', async () => {
+    const order = storedOrder({
+      payment: { txRef: TX_REF, transactionId: TRANSACTION_ID, checkoutLink: CHECKOUT_LINK },
+    });
+    orderFind.mockImplementation(() => queryOf(() => [order]));
+
+    const [summary] = await listOrdersForUser(USER_ID);
+
+    const json = JSON.stringify(summary);
+    expect(json).not.toContain(TX_REF);
+    expect(json).not.toContain(TRANSACTION_ID);
+    expect(json).not.toContain(CHECKOUT_LINK);
+    expect(json).not.toContain(order.shippingAddress.addressLine1);
+    expect(Object.keys(summary ?? {}).sort()).toEqual(
+      [
+        'currency',
+        'id',
+        'itemCount',
+        'number',
+        'paymentMethod',
+        'paymentStatus',
+        'placedAt',
+        'status',
+        'total',
+      ].sort(),
+    );
   });
 });
 
