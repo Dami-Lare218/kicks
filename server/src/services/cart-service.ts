@@ -20,6 +20,7 @@ import { Cart } from '../models/cart.js';
 import { Order } from '../models/order.js';
 import { Product } from '../models/product.js';
 import { markCartReconciled } from './order-transitions.js';
+import { ACTIVE_PRODUCT_FILTER } from './product-visibility.js';
 
 /** Fields a cart line needs from a product. Stock is read only to work out availability. */
 const CART_PRODUCT_FIELDS = 'name slug price imageUrl variants';
@@ -357,7 +358,7 @@ export async function getCart(userId: string): Promise<CartView> {
   const productIds = (cart?.items ?? []).map((line) => line.product);
   const products =
     productIds.length > 0
-      ? await Product.find({ _id: { $in: productIds } })
+      ? await Product.find({ ...ACTIVE_PRODUCT_FILTER, _id: { $in: productIds } })
           .select(CART_PRODUCT_FIELDS)
           .lean<CartProductRecord[]>()
       : [];
@@ -373,8 +374,11 @@ function parseItemKey(params: { productId?: unknown; size?: unknown }): CartItem
   return parsed.data;
 }
 
+/** An active product for a cart change. An archived product counts as not found. */
 async function findCartProduct(productId: string): Promise<CartProductRecord | null> {
-  return Product.findById(productId).select(CART_PRODUCT_FIELDS).lean<CartProductRecord>();
+  return Product.findOne({ ...ACTIVE_PRODUCT_FILTER, _id: productId })
+    .select(CART_PRODUCT_FIELDS)
+    .lean<CartProductRecord>();
 }
 
 function findLine(

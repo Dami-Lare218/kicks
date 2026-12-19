@@ -3,13 +3,33 @@ import { type JSX } from 'react';
 import { Link } from 'react-router';
 
 import { ProductCard } from '@/features/products/product-card';
+import { type ProductsStatus } from '@/features/products/use-products';
+
+/** How many of the newest products the strip shows: one row of five on desktop. */
+export const FEATURED_PRODUCT_COUNT = 5;
+
+const PULSE = 'animate-pulse rounded bg-shelf motion-reduce:animate-none';
+
+/** One card slot: the same widths as the real cards, so nothing shifts when they arrive. */
+const SLOT_CLASS = 'w-[68%] shrink-0 snap-start sm:w-[42%] md:w-[30%] lg:w-auto';
 
 interface FeaturedShoesStripProps {
+  status: ProductsStatus;
+  /** The newest active products, newest first (archived products never reach the API response). */
   products: ProductSummary[];
 }
 
-export function FeaturedShoesStrip({ products }: FeaturedShoesStripProps): JSX.Element | null {
-  if (products.length === 0) {
+/**
+ * "Featured shoes": the newest products from the catalogue. While they load the
+ * strip keeps its place with card-shaped placeholders; on an error or with no
+ * products it is left out, so the landing page always renders.
+ */
+export function FeaturedShoesStrip({
+  status,
+  products,
+}: FeaturedShoesStripProps): JSX.Element | null {
+  const isLoading = status === 'loading';
+  if (!isLoading && (status === 'error' || products.length === 0)) {
     return null;
   }
 
@@ -33,19 +53,36 @@ export function FeaturedShoesStrip({ products }: FeaturedShoesStripProps): JSX.E
       <div
         role="region"
         aria-label="Featured shoes"
+        aria-busy={isLoading}
         tabIndex={0}
         className="relative mx-auto mt-10 max-w-7xl snap-x snap-mandatory scroll-px-5 overflow-x-auto px-5 pb-4 focus-ring md:scroll-px-8 md:px-8 lg:overflow-visible"
       >
-        <ul className="flex gap-4 md:gap-6 lg:grid lg:grid-cols-5">
-          {products.map((product) => (
-            <li
-              key={product.id}
-              className="w-[68%] shrink-0 snap-start sm:w-[42%] md:w-[30%] lg:w-auto"
-            >
-              <ProductCard product={product} />
-            </li>
-          ))}
-        </ul>
+        {isLoading ? (
+          <>
+            <p role="status" className="sr-only">
+              Loading shoes
+            </p>
+            <ul aria-hidden="true" className="flex gap-4 md:gap-6 lg:grid lg:grid-cols-5">
+              {Array.from({ length: FEATURED_PRODUCT_COUNT }, (_, index) => (
+                <li key={index} className={`flex flex-col gap-4 ${SLOT_CLASS}`}>
+                  <div className={`aspect-square ${PULSE}`} />
+                  <div className="flex flex-col gap-2">
+                    <div className={`h-4 w-3/4 ${PULSE}`} />
+                    <div className={`h-4 w-1/2 ${PULSE}`} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <ul className="flex gap-4 md:gap-6 lg:grid lg:grid-cols-5">
+            {products.map((product) => (
+              <li key={product.id} className={SLOT_CLASS}>
+                <ProductCard product={product} />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );

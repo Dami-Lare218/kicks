@@ -57,6 +57,12 @@ The code follows the API reference.
   - failure: `5143010522339965`.
 - Use `localhost`, not `127.0.0.1`.
 
+### ₦0 Orders
+
+- Flutterwave can't charge ₦0. A cart whose total is ₦0 (for example a product priced at ₦0) can only be paid by cash on delivery.
+- The checkout page disables the Flutterwave option ("Not available for a ₦0 order") and selects cash on delivery.
+- If `flutterwave` is still sent, `POST /api/orders` answers `409 'Orders with a ₦0 total can only be paid with cash on delivery.'` and reserves nothing.
+
 ## Cash on Delivery (COD)
 
 - A COD order is placed immediately and its ordered pairs leave the cart.

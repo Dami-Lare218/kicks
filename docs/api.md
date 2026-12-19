@@ -51,7 +51,7 @@ Public catalogue listing.
 
   It is validated with the shared `productListQuerySchema` by the `validateQuery` middleware, which stores the parsed query in `res.locals.query` because `req.query` is read-only in Express 5. Unknown keys are ignored.
 
-- **`200`:** `{ success: true, data: { products: ProductSummary[] } }`, at most 100 products. Each product has `id`, `name`, `slug`, `price` (kobo), `category`, `imageUrl` and `sizes: { size, inStock }[]` in ascending size order. Stock counts and descriptions are not included.
+- **`200`:** `{ success: true, data: { products: ProductSummary[] } }`, at most 100 products, never archived ones. Each product has `id`, `name`, `slug`, `price` (kobo), `category`, `imageUrl` and `sizes: { size, inStock }[]` in ascending size order. Stock counts and descriptions are not included.
 - **`400`:** an unknown or repeated `category` or `sort` value returns `{ success: false, error: 'Validation failed', fieldErrors }`.
 
 #### `GET /api/products/:slug`
@@ -59,9 +59,9 @@ Public catalogue listing.
 Public product detail.
 
 - **`200`:** `{ success: true, data: { product: ProductDetail } }`. The product has `id`, `name`, `slug`, `price` (kobo), `category`, `description`, `images` and `sizes`.
-  - `images` lists local image paths, main photo (`imageUrl`) first, then any extra photos. It may be empty.
+  - `images` lists photo URLs (local `/images/...` paths or the store's Cloudinary URLs), main photo (`imageUrl`) first, then any extra photos. It may be empty.
   - `sizes` is `{ size, inStock, lowStock }[]` in ascending size order. `lowStock` is `true` when 1 to 3 pairs are left (`LOW_STOCK_THRESHOLD`). Stock counts are never included.
-- **`404`:** `{ success: false, error: 'Product not found' }` when no product has that slug. A slug that doesn't match the shared `productSlugSchema` (lowercase letters and digits joined by single hyphens, at most 100 characters) also returns `404` without querying the database.
+- **`404`:** `{ success: false, error: 'Product not found' }` when no product has that slug, or the product is archived. A slug that doesn't match the shared `productSlugSchema` (lowercase letters and digits joined by single hyphens, at most 100 characters) also returns `404` without querying the database.
 
 ### Customer Routes
 
@@ -117,7 +117,7 @@ Every order route uses `requireAuth`. Orders always belong to `req.user`. A malf
   - `shippingAddress` has `fullName`, `phone` (a Nigerian mobile number), `addressLine1`, `addressLine2?`, `city` and `state` (one of `NIGERIAN_STATES`);
   - `paymentMethod` is `flutterwave` or `cod`.
 
-  It is rate-limited (see `docs/security.md`). Responses:
+  It is rate-limited (see `docs/security.md`). A cart totalling ₦0 can only be paid by cash on delivery: `flutterwave` returns `409 'Orders with a ₦0 total can only be paid with cash on delivery.'` and reserves nothing. Responses:
   - **`201`:** `{ order, payment? }`. A Flutterwave order includes `payment: { checkoutUrl }`, the hosted checkout to send the browser to. A COD order is complete and its pairs have left the cart.
   - **`200`:** the same `checkoutKey` was already placed, so the same order is returned, never a second one.
   - **`400`:** validation failed, with `fieldErrors`.
@@ -199,9 +199,50 @@ Every order route uses `requireAuth`. Orders always belong to `req.user`. A malf
 
 ### Admin Routes
 
-Require a valid authentication token and the admin role:
+Every route under `/api/admin` (`server/src/routes/admin.ts`) requires a valid token (`401`) and the admin role read from the database (`403`). The guard sits on the router itself.
 
-- Creating products.
-- Updating products.
-- Deleting products.
+#### Products (`/api/admin/products`)
+
+Product bodies are validated with the shared `adminProductCreateSchema` / `adminProductUpdateSchema`. Field errors use full paths, such as `variants.2.stock` or `images.0`, so the form can show each one beside its input. A malformed or unknown `productId` returns `404 'Product not found'`.
+
+- **`GET /api/admin/products?status=active|archived|all`** (default `active`) returns `{ products: AdminProductRow[] }`.
+  - Products are ordered most recently updated first, up to 100.
+  - Each row has the total available pairs, the number of sizes and the number of sold-out sizes.
+- **`GET /api/admin/products/:productId`** returns `{ product: AdminProduct }`, archived or not.
+  - It includes `variants` (available stock), `heldBySize` (pairs held by checkouts) and `revision`.
+- **`POST /api/admin/products`** creates a product from `{ name, slug, description?, category, price, imageUrl?, images?, variants }`.
+  - Price and stock are whole numbers ≥ 0.
+  - Responses:
+    - `201 { product }`;
+    - `400` with `fieldErrors`;
+    - `409` with `fieldErrors.slug` when the slug is taken.
+- **`PUT /api/admin/products/:productId`** saves an edit. Its body is the same fields **without `slug`** (slugs are immutable, and a sent slug is stripped), plus:
+  - `revision`;
+  - `expectedVariants` (the sizes and stock the admin loaded).
+
+  It is one atomic compare-and-set. On `409` nothing is written, and the message says what changed:
+  - "This product was edited somewhere else…" when the revision or set of sizes changed;
+  - "Stock for EU N changed because of a checkout…" when a size's stock changed;
+  - "EU N is held by a checkout in progress, so it can't be removed yet." when the edit removes a held size (also in `fieldErrors.variants`).
+
+- **`POST /api/admin/products/:productId/archive`** and **`/restore`** return `200 { product }`.
+  - Both are safe to repeat.
+  - Archiving never deletes the product, and never touches orders or stock holds.
+
+There is no delete route.
+
+#### Product photos (`/api/admin/product-images`)
+
+- **`POST /api/admin/product-images`** uploads one photo as multipart field `image`.
+  - It is rate limited: 30 per IP per 15 minutes.
+  - The size (5 MB), the declared type and the file's real signature (JPEG, PNG or WebP magic bytes) are checked before anything reaches Cloudinary.
+  - Responses:
+    - `201 { url, publicId, format, width, height, bytes }`, with no credential;
+    - `400 fieldErrors.image` for a missing, too large or wrong file;
+    - `429` when rate limited;
+    - `503 'Image upload is not configured'` when the Cloudinary variables are missing;
+    - `502` when Cloudinary fails.
+
+#### Still to build
+
 - Managing all orders.

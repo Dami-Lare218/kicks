@@ -67,13 +67,22 @@ function firstAddressErrors(errors: Partial<FieldErrors>): Partial<Record<Addres
  * the request. A COD order goes to its confirmation page; a Flutterwave order
  * sends the browser to Flutterwave's hosted checkout. Prices and totals always
  * come from the server.
+ *
+ * Flutterwave can't charge a ₦0 order, so while `onlinePaymentAvailable` is
+ * false the method is cash on delivery, whatever was chosen before; the server
+ * refuses a ₦0 Flutterwave order too (docs/payments.md).
  */
-export function usePlaceOrder(): PlaceOrderForm {
+export function usePlaceOrder({
+  onlinePaymentAvailable,
+}: {
+  onlinePaymentAvailable: boolean;
+}): PlaceOrderForm {
   const navigate = useNavigate();
   const { refresh } = useCart();
   const [address, setAddress] = useState<AddressValues>(EMPTY_ADDRESS);
   const [addressErrors, setAddressErrors] = useState<Partial<Record<AddressField, string>>>({});
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('flutterwave');
+  const [chosenMethod, setPaymentMethod] = useState<PaymentMethod>('flutterwave');
+  const paymentMethod: PaymentMethod = onlinePaymentAvailable ? chosenMethod : 'cod';
   const [formError, setFormError] = useState<CheckoutError | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 

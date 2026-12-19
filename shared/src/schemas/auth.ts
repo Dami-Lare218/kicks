@@ -11,7 +11,8 @@ const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 72;
 const NAME_MAX_LENGTH = 80;
 
-const emailSchema = z
+/** An email address, trimmed and lowercased, as accounts store it. */
+export const emailSchema = z
   .string()
   .trim()
   .toLowerCase()

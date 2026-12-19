@@ -78,6 +78,9 @@ const CART_EMPTY = 'Your cart is empty.';
 const CART_HAS_ISSUES =
   "Some items in your cart can't be bought as they are. Update your cart and try again.";
 const CART_CHANGED = 'Your cart changed. Please review it and try again.';
+/** Flutterwave can't charge ₦0, so a free order must be cash on delivery (docs/payments.md). */
+export const ZERO_TOTAL_NEEDS_COD =
+  'Orders with a ₦0 total can only be paid with cash on delivery.';
 const CHECKOUT_TOO_SLOW = 'Checkout took too long. Please try again.';
 const PAYMENT_NOT_STARTED = "We couldn't start the payment. Your cart is unchanged.";
 const PREVIOUS_PAYMENT_WENT_THROUGH = 'Your previous payment went through.';
@@ -891,6 +894,11 @@ export async function placeOrder(
     }
     if (cart.items.some((item) => item.heldQuantity > 0)) {
       throw new HttpError(409, CHECKOUT_IN_PROGRESS);
+    }
+    // The subtotal is the server-computed order total (delivery is free). Refuse
+    // before any order is created or stock is reserved.
+    if (input.paymentMethod === 'flutterwave' && cart.subtotal === 0) {
+      throw new HttpError(409, ZERO_TOTAL_NEEDS_COD);
     }
 
     const lines: OrderLine[] = cart.items.map((item) => ({

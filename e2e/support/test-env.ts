@@ -34,8 +34,22 @@ export const FORCED_CHECKOUT_VARS: Readonly<Record<string, string>> = {
   CHECKOUT_RATE_LIMIT_MAX: '1000',
 };
 
+/**
+ * Cloudinary settings for the test API, forced by the suite. A dummy cloud name
+ * (so product photo URLs in that cloud can be saved) and empty keys: upload is
+ * always "not configured" (503) in E2E, so no test can reach Cloudinary or use
+ * its storage, whatever server/.env.test contains.
+ */
+export const FORCED_UPLOAD_VARS: Readonly<Record<string, string>> = {
+  CLOUDINARY_CLOUD_NAME: 'kicks-e2e',
+  CLOUDINARY_API_KEY: '',
+  CLOUDINARY_API_SECRET: '',
+  CLOUDINARY_FOLDER: 'kicks/products',
+  UPLOAD_RATE_LIMIT_MAX: '1000',
+};
+
 export interface TestEnv {
-  /** Every variable from server/.env.test plus FORCED_CHECKOUT_VARS, passed to the API server. */
+  /** Every variable from server/.env.test plus the forced variables, passed to the API server. */
   vars: Record<string, string>;
   /** The dummy hash the tests send as a webhook's `verif-hash`. */
   webhookSecretHash: string;
@@ -114,8 +128,11 @@ export function loadTestEnv(): TestEnv {
     fail('PORT must be set and differ from the dev server port 5000');
   }
 
-  const allVars = { ...vars, ...FORCED_CHECKOUT_VARS };
+  const allVars = { ...vars, ...FORCED_CHECKOUT_VARS, ...FORCED_UPLOAD_VARS };
   assertMockFlutterwave(allVars);
+  if (allVars.CLOUDINARY_API_KEY || allVars.CLOUDINARY_API_SECRET) {
+    fail('Cloudinary keys must be empty in the test environment');
+  }
 
   return {
     vars: allVars,

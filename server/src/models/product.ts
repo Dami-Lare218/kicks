@@ -57,6 +57,27 @@ const productSchema = new Schema(
     variants: { type: [variantSchema], default: [] },
     /** Checkout holds. Never sent in any response; admin stock edits must leave it alone. */
     reservations: { type: [reservationSchema], default: [] },
+    /**
+     * Archived products are hidden from the storefront and can't be bought, but
+     * the document stays so order history and restoring keep working. Documents
+     * written before this field existed have no value: read them as active, and
+     * filter storefront queries with `archived: { $ne: true }`.
+     */
+    archived: { type: Boolean, default: false },
+    /** When the product was last archived; cleared on restore. */
+    archivedAt: { type: Date },
+    /**
+     * Moves only with admin writes (edit, archive, restore). The admin edit is a
+     * compare-and-set on this and on each size's stock, so it never overwrites a
+     * concurrent admin edit or a checkout stock change. Stock-service never
+     * changes it. A missing value (older documents) means 0.
+     */
+    revision: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: { validator: Number.isInteger, message: 'Revision must be a whole number' },
+    },
   },
   { strict: true, timestamps: true },
 );
@@ -70,6 +91,8 @@ productSchema.index({ createdAt: -1 });
 productSchema.index({ 'reservations.expiresAt': 1 });
 // Finding every product an order holds stock on.
 productSchema.index({ 'reservations.order': 1 });
+// The admin product table: active or archived, most recently changed first.
+productSchema.index({ archived: 1, updatedAt: -1 });
 
 export type ProductFields = InferSchemaType<typeof productSchema>;
 

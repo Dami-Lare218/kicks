@@ -1248,6 +1248,60 @@ describe('placeOrder', () => {
     expect(releaseCheckoutLease).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses a cart whose product was archived (an unavailable line), before any stock is taken', async () => {
+    getCart.mockResolvedValue(
+      cart(cartItem({ status: 'unavailable', product: null, unitPrice: null, lineTotal: 0 })),
+    );
+
+    await expectHttpError(placeOrder(CUSTOMER, placeInput('cod')), {
+      status: 409,
+      message:
+        "Some items in your cart can't be bought as they are. Update your cart and try again.",
+    });
+    expect(orderCreate).not.toHaveBeenCalled();
+    expect(reserveLine).not.toHaveBeenCalled();
+  });
+
+  describe('a ₦0 order', () => {
+    const freeItem = (): CartItem => cartItem({ unitPrice: 0, lineTotal: 0 });
+
+    it('refuses Flutterwave with 409 before creating an order or reserving any stock', async () => {
+      getCart.mockResolvedValue(cart(freeItem()));
+
+      await expectHttpError(placeOrder(CUSTOMER, placeInput('flutterwave')), {
+        status: 409,
+        message: 'Orders with a ₦0 total can only be paid with cash on delivery.',
+      });
+      expect(orderCreate).not.toHaveBeenCalled();
+      expect(reserveLine).not.toHaveBeenCalled();
+      expect(holdCartLines).not.toHaveBeenCalled();
+      expect(createPaymentLink).not.toHaveBeenCalled();
+      expect(releaseCheckoutLease).toHaveBeenCalledTimes(1);
+    });
+
+    it('places a cash-on-delivery order as usual', async () => {
+      getCart.mockResolvedValue(cart(freeItem()));
+
+      const { result, created } = await placeOrder(CUSTOMER, placeInput('cod'));
+
+      expect(created).toBe(true);
+      expect(reserveLine).toHaveBeenCalledTimes(1);
+      expect(commitHolds).toHaveBeenCalledWith(NEW_ORDER_ID);
+      expect(createPaymentLink).not.toHaveBeenCalled();
+      expect(result.payment).toBeUndefined();
+      expect(current(NEW_ORDER_ID)?.total).toBe(0);
+    });
+
+    it('still allows Flutterwave for the smallest non-zero total', async () => {
+      getCart.mockResolvedValue(cart(cartItem({ unitPrice: 100, lineTotal: 100 })));
+
+      const { result } = await placeOrder(CUSTOMER, placeInput('flutterwave'));
+
+      expect(createPaymentLink).toHaveBeenCalledWith(expect.objectContaining({ amountKobo: 100 }));
+      expect(result.payment).toEqual({ checkoutUrl: CHECKOUT_LINK });
+    });
+  });
+
   it('always releases the checkout lease it took', async () => {
     reserveLine.mockResolvedValue(false);
 

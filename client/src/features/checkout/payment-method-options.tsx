@@ -23,9 +23,14 @@ const OPTIONS: PaymentOption[] = [
   },
 ];
 
+/** Shown on the Flutterwave card when it can't be used for this order. */
+const ZERO_TOTAL_NOTE = 'Not available for a ₦0 order. Choose cash on delivery.';
+
 interface PaymentMethodOptionsProps {
   value: PaymentMethod;
   disabled: boolean;
+  /** True when the order total is ₦0: Flutterwave can't charge it. */
+  flutterwaveDisabled?: boolean;
   onChange: (method: PaymentMethod) => void;
 }
 
@@ -33,6 +38,7 @@ interface PaymentMethodOptionsProps {
 export function PaymentMethodOptions({
   value,
   disabled,
+  flutterwaveDisabled = false,
   onChange,
 }: PaymentMethodOptionsProps): JSX.Element {
   return (
@@ -41,14 +47,17 @@ export function PaymentMethodOptions({
       {OPTIONS.map((option) => {
         const id = `payment-${option.value}`;
         const checked = value === option.value;
+        const unavailable = option.value === 'flutterwave' && flutterwaveDisabled;
+        const isDisabled = disabled || unavailable;
         return (
           <label
             key={option.value}
             htmlFor={id}
             className={cn(
               'flex cursor-pointer gap-3 rounded border p-4 transition-colors',
-              checked ? 'border-ink' : 'border-border hover:border-slate',
-              disabled && 'cursor-not-allowed opacity-60',
+              checked ? 'border-ink' : 'border-border',
+              !checked && !isDisabled && 'hover:border-slate',
+              isDisabled && 'cursor-not-allowed opacity-60',
             )}
           >
             <input
@@ -57,7 +66,7 @@ export function PaymentMethodOptions({
               name="paymentMethod"
               value={option.value}
               checked={checked}
-              disabled={disabled}
+              disabled={isDisabled}
               aria-describedby={`${id}-note`}
               onChange={() => {
                 onChange(option.value);
@@ -67,7 +76,7 @@ export function PaymentMethodOptions({
             <span className="flex flex-col gap-1">
               <span className="text-base font-semibold text-ink">{option.title}</span>
               <span id={`${id}-note`} className="text-sm text-slate">
-                {option.note}
+                {unavailable ? ZERO_TOTAL_NOTE : option.note}
               </span>
             </span>
           </label>

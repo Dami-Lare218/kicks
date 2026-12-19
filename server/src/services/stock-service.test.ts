@@ -43,8 +43,15 @@ jest.unstable_mockModule('../models/product.js', () => ({
 }));
 
 // Load the code under test only after its dependencies are mocked.
-const { commitHolds, findOrphanedExpiredHolds, releaseHold, releaseHolds, reserveLine } =
-  await import('./stock-service.js');
+const {
+  commitHolds,
+  dropHoldRecord,
+  extendHolds,
+  findOrphanedExpiredHolds,
+  releaseHold,
+  releaseHolds,
+  reserveLine,
+} = await import('./stock-service.js');
 
 const NOW = new Date('2026-12-09T10:00:00.000Z');
 const ORDER_ID = new Types.ObjectId('64b7f0c2a1b2c3d4e5f60900');
@@ -88,6 +95,8 @@ describe('reserveLine', () => {
     expect(reserved).toBe(true);
     expect(updateOne).toHaveBeenCalledWith(
       {
+        // An archived product can't be reserved, even if the cart was read before archiving.
+        archived: { $ne: true },
         _id: PRODUCT_ID,
         variants: { $elemMatch: { size: 40, stock: { $gte: 2 } } },
         // A retried line is never reserved twice for the same order.
@@ -224,5 +233,46 @@ describe('findOrphanedExpiredHolds (sweeper safety net)', () => {
       { productId: PRODUCT_ID, hold, orderState: 'released' },
       { productId: PRODUCT_ID, hold: stockHold(OTHER_ORDER_ID), orderState: null },
     ]);
+  });
+});
+
+describe('archived products and existing holds', () => {
+  /** True when any filter or pipeline passed to the model mentions `archived`. */
+  function mentionsArchived(calls: unknown[][]): boolean {
+    return calls.some((call) => JSON.stringify(call[0]).includes('archived'));
+  }
+
+  it('never filters release, commit, extend or the sweeper by archived, so holds still finish', async () => {
+    findQuery.lean.mockResolvedValue([{ _id: PRODUCT_ID, reservations: [stockHold()] }]);
+    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+
+    await releaseHold(PRODUCT_ID, stockHold());
+    await releaseHolds(ORDER_ID);
+    await dropHoldRecord(PRODUCT_ID, stockHold());
+    await commitHolds(ORDER_ID);
+    await extendHolds(ORDER_ID, NOW);
+    await findOrphanedExpiredHolds(NOW, 10, 'orders');
+
+    expect(updateOne).toHaveBeenCalled();
+    expect(updateMany).toHaveBeenCalled();
+    expect(mentionsArchived(updateOne.mock.calls)).toBe(false);
+    expect(mentionsArchived(updateMany.mock.calls)).toBe(false);
+    expect(mentionsArchived(find.mock.calls)).toBe(false);
+    expect(mentionsArchived(aggregate.mock.calls)).toBe(false);
+  });
+
+  it('never changes the admin revision when reserving, releasing or committing', async () => {
+    await reserveLine(ORDER_ID, { product: PRODUCT_ID, size: 40, quantity: 1 }, NOW);
+    await releaseHold(PRODUCT_ID, stockHold());
+    await commitHolds(ORDER_ID);
+    await extendHolds(ORDER_ID, NOW);
+
+    const updates = [...updateOne.mock.calls, ...updateMany.mock.calls].map((call) =>
+      JSON.stringify(call[1]),
+    );
+    expect(updates.length).toBeGreaterThan(0);
+    for (const update of updates) {
+      expect(update).not.toContain('revision');
+    }
   });
 });

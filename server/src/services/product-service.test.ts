@@ -74,13 +74,13 @@ describe('listProducts', () => {
   it('queries every product when no category is given', async () => {
     await listProducts({ sort: 'newest' });
 
-    expect(find).toHaveBeenCalledWith({});
+    expect(find).toHaveBeenCalledWith({ archived: { $ne: true } });
   });
 
   it('filters by the requested category', async () => {
     await listProducts({ category: 'basketball', sort: 'newest' });
 
-    expect(find).toHaveBeenCalledWith({ category: 'basketball' });
+    expect(find).toHaveBeenCalledWith({ archived: { $ne: true }, category: 'basketball' });
   });
 
   it('sorts newest first by creation date, with the id as a stable tie-break', async () => {
@@ -98,7 +98,7 @@ describe('listProducts', () => {
   it('sorts by price descending for price-desc', async () => {
     await listProducts({ category: 'running', sort: 'price-desc' });
 
-    expect(find).toHaveBeenCalledWith({ category: 'running' });
+    expect(find).toHaveBeenCalledWith({ archived: { $ne: true }, category: 'running' });
     expect(chain.sort).toHaveBeenCalledWith({ price: -1, _id: -1 });
   });
 
@@ -237,7 +237,7 @@ describe('getProductBySlug', () => {
 
     const product = await getProductBySlug('stride-runner-2');
 
-    expect(findOne).toHaveBeenCalledWith({ slug: 'stride-runner-2' });
+    expect(findOne).toHaveBeenCalledWith({ archived: { $ne: true }, slug: 'stride-runner-2' });
     expect(product).toMatchObject({
       id: '64b7f0c2a1b2c3d4e5f60718',
       slug: 'stride-runner-2',

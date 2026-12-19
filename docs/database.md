@@ -24,10 +24,39 @@ Kicks has four core models.
      - `description`;
      - `category`: one of `PRODUCT_CATEGORIES` in `shared`;
      - `price`: a whole number of kobo;
-     - `imageUrl`: a local `/images/...` path;
-     - `images`: extra local `/images/...` paths for the detail gallery, shown after `imageUrl` (defaults to `[]`);
-     - `variants`: `[{ size, stock }]`, where `size` is an EU shoe size and `stock` is a whole number ≥ 0.
-   - Indexes: `slug` (unique), `{ category, price }` for the category filter and price sort, and `{ createdAt: -1 }` for the default "newest" sort.
+     - `imageUrl`: the main photo, a local `/images/...` path or a Cloudinary URL in the store's cloud and folder (optional);
+     - `images`: up to 4 extra photos for the detail gallery, in the same form, shown after `imageUrl` (defaults to `[]`);
+     - `variants`: `[{ size, stock }]`, where `size` is an EU shoe size and `stock` is a whole number ≥ 0 of pairs still available to buy (held pairs already taken out);
+     - `archived` (default `false`) and `archivedAt`: an archived product is hidden from customers but never deleted. Older documents have no `archived` value, so every customer query filters with `archived: { $ne: true }` (`ACTIVE_PRODUCT_FILTER` in `server/src/services/product-visibility.ts`);
+     - `revision` (default 0): moves only with admin writes (edit, archive, restore). Checkout never changes it.
+   - The slug is set when a product is created and never changes.
+   - Indexes:
+     - `slug` (unique);
+     - `{ category, price }` for the category filter and price sort;
+     - `{ createdAt: -1 }` for the default "newest" sort;
+     - `{ archived, updatedAt: -1 }` for the admin product table.
+   - **Admin edits are one compare-and-set** (`updateProduct` in `server/src/services/admin-product-service.ts`). A single `findOneAndUpdate` matches the product only if all of these hold:
+     - the `revision` is the one the admin loaded;
+     - the number of sizes is the same;
+     - every loaded size still has the stock the admin saw;
+     - no size the edit removes is held by a checkout.
+
+     Its `$set` names only the editable fields. It never touches `reservations` or `slug`, and it increments `revision`. On a mismatch nothing is written and the API answers `409`. `updatedAt` is not used for conflicts, because checkout's hold extensions change it without changing stock.
+
+   - **Archived audit:** these queries filter out archived products:
+     - catalogue list;
+     - product page;
+     - cart reads;
+     - add-to-cart lookup;
+     - `reserveLine` (the final guard at checkout).
+
+     These deliberately don't, so holds on an archived product still finish normally:
+     - releasing, committing, extending and sweeping holds in `stock-service.ts`;
+     - the dev seed script;
+     - the admin service.
+
+     Orders are never re-read from `Product`.
+
    - Public responses never include stock counts, only `inStock` per size (`ProductSize` in `shared`). The product detail endpoint also sends `lowStock` per size (`ProductDetailSize`), which is `true` when 1 to 3 pairs are left (`LOW_STOCK_THRESHOLD`).
    - Development data comes from `npm run seed:products --workspace=@kicks/server`, which inserts or updates five products by slug in the database in `server/.env`. It refuses to run in production or against a test database. E2E fixtures are loaded separately into `kicks-test` (see `docs/testing.md`).
 
@@ -37,7 +66,7 @@ Kicks has four core models.
      - `user`: the owner's ID, with a unique index;
      - `items`: `[{ product, size, quantity }]`, where a product and size pair appears at most once and `quantity` is a whole number from 1 to `MAX_LINE_QUANTITY` (10). A cart has at most `MAX_CART_LINES` (20) lines.
    - No price is stored. Each read loads the current products, so prices, line totals and the subtotal (whole kobo) always use today's price.
-   - Lines whose product or size was deleted, sold out, or that hold more than is in stock are kept and flagged (`status`), not changed silently. They are left out of the totals. A customer can always lower a line's quantity, but can only raise it within the stock and the per-size limit.
+   - Lines whose product was deleted or archived, whose size was removed or sold out, or that hold more than is in stock are kept and flagged (`status`), not changed silently. They are left out of the totals. A customer can always lower a line's quantity, but can only raise it within the stock and the per-size limit.
    - Cart responses never include stock counts, only `canIncrease` and `lowStock` per line.
    - The cart is created on the first add. Stock is not reserved by the cart.
    - Checkout fields:
@@ -117,3 +146,4 @@ All Mongoose schemas must:
 
 - Admin queries must be gated by the user's admin role.
 - Admin access is based on role, not customer ownership.
+- Admin writes never touch `Order` documents or a product's `reservations`. Products are archived, never deleted.
