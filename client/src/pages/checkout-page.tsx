@@ -56,7 +56,7 @@ function CheckoutForm({ cart }: { cart: Cart }): JSX.Element {
     setAddressField,
     setPaymentMethod,
     handleSubmit,
-  } = usePlaceOrder();
+  } = usePlaceOrder({ onlinePaymentAvailable: cart.subtotal > 0 });
 
   const submitLabel = paymentMethod === 'flutterwave' ? 'Continue to payment' : 'Place order';
 
@@ -75,6 +75,7 @@ function CheckoutForm({ cart }: { cart: Cart }): JSX.Element {
         <PaymentMethodOptions
           value={paymentMethod}
           disabled={isSubmitting}
+          flutterwaveDisabled={cart.subtotal === 0}
           onChange={setPaymentMethod}
         />
       </form>

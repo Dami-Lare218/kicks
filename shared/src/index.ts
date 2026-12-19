@@ -17,3 +17,4 @@ export * from './schemas/order.js';
 export * from './schemas/payment.js';
 export * from './schemas/product.js';
 export * from './types/api.js';
+export * from './validation/field-errors.js';

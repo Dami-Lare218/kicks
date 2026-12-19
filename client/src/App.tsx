@@ -1,7 +1,13 @@
 import { type JSX } from 'react';
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 
+import { AdminLayout } from '@/features/admin/admin-layout';
+import { ADMIN_PRODUCTS_PATH } from '@/features/admin/admin-paths';
+import { RequireAdmin } from '@/features/admin/require-admin';
 import { StorefrontLayout } from '@/features/layout/storefront-layout';
+import { AdminProductEditPage } from '@/pages/admin/admin-product-edit-page';
+import { AdminProductNewPage } from '@/pages/admin/admin-product-new-page';
+import { AdminProductsPage } from '@/pages/admin/admin-products-page';
 import { CatalogPage } from '@/pages/catalog-page';
 import { CheckoutPage } from '@/pages/checkout-page';
 import { LandingPage } from '@/pages/landing-page';
@@ -25,6 +31,20 @@ function App(): JSX.Element {
         <Route path="checkout/confirmation/:orderId" element={<OrderConfirmationPage />} />
         <Route path="account/orders" element={<OrdersPage />} />
         <Route path="account/orders/:orderId" element={<OrderDetailPage />} />
+      </Route>
+      <Route
+        path="admin"
+        element={
+          <RequireAdmin>
+            <AdminLayout />
+          </RequireAdmin>
+        }
+      >
+        <Route index element={<Navigate to={ADMIN_PRODUCTS_PATH} replace />} />
+        <Route path="products" element={<AdminProductsPage />} />
+        <Route path="products/new" element={<AdminProductNewPage />} />
+        <Route path="products/:productId/edit" element={<AdminProductEditPage />} />
+        <Route path="*" element={<Navigate to={ADMIN_PRODUCTS_PATH} replace />} />
       </Route>
     </Routes>
   );

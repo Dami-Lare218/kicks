@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 
 import { createApp } from './app.js';
 import { connectToDatabase, disconnectFromDatabase } from './config/database.js';
+import { getCloudinaryUploadConfig } from './services/cloudinary-config.js';
 import { getFlutterwaveConfig } from './services/payment-config.js';
 import {
   startReservationSweeper,
@@ -27,6 +28,10 @@ async function startServer(): Promise<void> {
     getJwtSecret();
     // Fail fast on missing Flutterwave settings, or a live key outside production.
     getFlutterwaveConfig();
+    // Fail fast on a malformed Cloudinary value. Missing values only turn photo
+    // upload off (503); the rest of the API keeps working.
+    const cloudinaryReady = getCloudinaryUploadConfig() !== null;
+    console.log(`[images] photo upload ${cloudinaryReady ? 'enabled' : 'not configured'}`);
     await connectToDatabase();
   } catch (error) {
     console.error(

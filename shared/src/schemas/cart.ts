@@ -6,8 +6,8 @@ export const MAX_LINE_QUANTITY = 10;
 /** The most lines (product and size pairs) one cart can hold. */
 export const MAX_CART_LINES = 20;
 
-/** The largest EU size the cart accepts. */
-const MAX_SIZE = 60;
+/** The largest EU size the cart accepts. Admin size variants use the same limit. */
+export const MAX_SIZE = 60;
 
 /** A MongoDB ObjectId as a 24-character hex string. */
 export const objectIdSchema = z

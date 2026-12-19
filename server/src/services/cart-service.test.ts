@@ -57,7 +57,8 @@ const markCartReconciled = jest.fn<(orderId: Types.ObjectId) => Promise<unknown>
 const productsQuery = leanChain<CartProductRecord[]>();
 const productFind = jest.fn<(filter: Record<string, unknown>) => LeanChain<CartProductRecord[]>>();
 const productQuery = leanChain<CartProductRecord | null>();
-const productFindById = jest.fn<(id: string) => LeanChain<CartProductRecord | null>>();
+const productFindOne =
+  jest.fn<(filter: Record<string, unknown>) => LeanChain<CartProductRecord | null>>();
 
 jest.unstable_mockModule('../models/cart.js', () => ({
   Cart: { findOne: cartFindOne, updateOne, findOneAndUpdate, exists: cartExists },
@@ -65,7 +66,7 @@ jest.unstable_mockModule('../models/cart.js', () => ({
 jest.unstable_mockModule('../models/order.js', () => ({ Order: { find: orderFind } }));
 jest.unstable_mockModule('./order-transitions.js', () => ({ markCartReconciled }));
 jest.unstable_mockModule('../models/product.js', () => ({
-  Product: { find: productFind, findById: productFindById },
+  Product: { find: productFind, findOne: productFindOne },
 }));
 
 // Load the code under test only after its dependencies are mocked.
@@ -176,8 +177,8 @@ beforeEach(() => {
   productsQuery.select.mockClear();
   productsQuery.lean.mockReset();
   productsQuery.lean.mockResolvedValue([product()]);
-  productFindById.mockReset();
-  productFindById.mockReturnValue(productQuery);
+  productFindOne.mockReset();
+  productFindOne.mockReturnValue(productQuery);
   productQuery.select.mockClear();
   productQuery.lean.mockReset();
   productQuery.lean.mockResolvedValue(product());
@@ -365,6 +366,7 @@ describe('getCart', () => {
 
     expect(productFind).toHaveBeenCalledTimes(1);
     expect(productFind).toHaveBeenCalledWith({
+      archived: { $ne: true },
       _id: { $in: [new Types.ObjectId(PRODUCT_ID), new Types.ObjectId(PRODUCT_ID)] },
     });
     expect(productsQuery.select).toHaveBeenCalledWith(expect.not.stringContaining('description'));
@@ -383,6 +385,19 @@ describe('getCart', () => {
     expect(cart.subtotal).toBe(0);
     expect(cart.hasIssues).toBe(true);
     expectNoWrites();
+  });
+
+  it('only prices active products, so an archived product shows as unavailable and blocks checkout', async () => {
+    cartReads(storedCart(line(40, 1)));
+    // The archived product is filtered out by the query, exactly like a deleted one.
+    productsQuery.lean.mockResolvedValue([]);
+
+    const cart = await getCart(USER_ID);
+
+    expect(productFind).toHaveBeenCalledWith(expect.objectContaining({ archived: { $ne: true } }));
+    expect(cart.items[0]).toMatchObject({ status: 'unavailable', product: null, unitPrice: null });
+    expect(cart.hasIssues).toBe(true);
+    expect(cart.subtotal).toBe(0);
   });
 
   it('passes on a database failure', async () => {
@@ -495,6 +510,18 @@ describe('addItem', () => {
       404,
       'Product not found',
     );
+    expectNoWrites();
+  });
+
+  it('looks the product up among active products only, so an archived one is 404', async () => {
+    productQuery.lean.mockResolvedValue(null);
+
+    await expectHttpError(
+      addItem(USER_ID, { productId: PRODUCT_ID, size: 40, quantity: 1 }),
+      404,
+      'Product not found',
+    );
+    expect(productFindOne).toHaveBeenCalledWith({ archived: { $ne: true }, _id: PRODUCT_ID });
     expectNoWrites();
   });
 
@@ -701,7 +728,7 @@ describe('updateItemQuantity', () => {
     cartReads(storedCart(line(41, 1)));
 
     await expectHttpError(updateItemQuantity(USER_ID, key, 2), 404, 'Item not in your cart');
-    expect(productFindById).not.toHaveBeenCalled();
+    expect(productFindOne).not.toHaveBeenCalled();
     expect(updateOne).not.toHaveBeenCalled();
   });
 
@@ -860,7 +887,7 @@ describe('removeItem', () => {
   it('removes a deleted product without looking it up first', async () => {
     await removeItem(USER_ID, { productId: PRODUCT_ID, size: '40' });
 
-    expect(productFindById).not.toHaveBeenCalled();
+    expect(productFindOne).not.toHaveBeenCalled();
   });
 
   it('rejects a line that is not in the cart with 404', async () => {

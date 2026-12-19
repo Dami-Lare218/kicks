@@ -88,6 +88,11 @@ Run these commands from the project root:
 | `FLW_API_BASE_URL`                   | `http://localhost:5199/v3`                | A local mock Flutterwave server for the E2E suite, so no request reaches Flutterwave. |
 | `CHECKOUT_PAYMENT_WINDOW_MINUTES`    | `1`                                       | A short payment window, so expiry can be tested quickly.                              |
 | `RESERVATION_SWEEP_INTERVAL_SECONDS` | `2`                                       | A fast sweeper for the expiry tests.                                                  |
+| `CLOUDINARY_CLOUD_NAME`              | `kicks-e2e`                               | A dummy cloud name, so saved photo URLs can be checked against it.                    |
+| `CLOUDINARY_API_KEY`                 | empty                                     | Left empty, so photo upload is off (`503`) and no test can reach Cloudinary.          |
+| `CLOUDINARY_API_SECRET`              | empty                                     | Left empty for the same reason.                                                       |
+| `CLOUDINARY_FOLDER`                  | `kicks/products`                          | The folder that saved photo URLs must be in.                                          |
+| `UPLOAD_RATE_LIMIT_MAX`              | `1000`                                    | Photo uploads per IP per 15 minutes; honoured only when `NODE_ENV=test`.              |
 
 `AUTH_RATE_LIMIT_MAX` is read by `server/src/middleware/auth-rate-limit.ts`. The default is **10 attempts per 15 minutes**. The override is honoured **only when `NODE_ENV=test`**, where every E2E request comes from one IP. In every other environment it is ignored and the default applies. The rate limiter itself is never disabled.
 
@@ -153,6 +158,28 @@ The checkout specs live in `e2e/checkout/`, with shared helpers in `e2e/checkout
 - **Temporary products:** every checkout test uses its own `qa-temp-<uuid>` products, deleted in `finally`, so the shared catalogue fixtures and their stock never change.
 - **Rate limiting:** every request comes from one IP and shares the checkout limit, so `checkout-rate-limit.spec.ts` runs in its own Playwright project (`checkout-rate-limit`) that depends on the `chromium` project and runs after it. If an earlier test fails, Playwright skips it; run it alone with `npx playwright test --project=checkout-rate-limit --no-deps`.
 - **Running only the checkout tests:** `npm run test:db:up`, then `npm run test:e2e -- e2e/checkout --project=chromium` (QA-1 to QA-7) and `npm run test:e2e -- --project=checkout-rate-limit --no-deps` (QA-8), then `npm run test:db:down`. A path filter alone runs the whole suite, because Playwright always runs a dependency project (`chromium`) in full.
+
+## Admin Products End-to-End Tests
+
+The admin product specs live in `e2e/admin-products/`. API helpers are in `admin-products-helpers.ts` (signing up an admin, admin reads and edits, stock and holds read from `kicks-test`), and browser helpers in `admin-ui-helpers.ts`. They cover the QA scenarios of `plans/feat/admin-products.md`:
+
+| Spec                            | Scenario    | Purpose                                                                                                                                            |
+| ------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create-product-ui.spec.ts`     | QA-1        | Creating "Lagos Pacer" in the form with an (intercepted) photo upload; it shows in the admin table and under Running, EU 41 sold out, slug fixed.  |
+| `edit-conflict-ui.spec.ts`      | QA-2        | A checkout reserves EU 42 while the edit form is open; Save gets `409` and the Reload banner, nothing changes, and after Reload the save succeeds. |
+| `inline-validation-ui.spec.ts`  | QA-3        | Inline errors for bad stock, price, a repeated size, a 6 MB photo and a renamed PDF; ₦0 is accepted; the API answers `400` with `fieldErrors`.     |
+| `zero-total-checkout.spec.ts`   | QA-4        | A ₦0 cart pays by cash on delivery only; Flutterwave gets `409` and holds nothing.                                                                 |
+| `archive-rules.spec.ts`         | QA-5 (API)  | Archived products leave the catalogue, product page, carts and checkout, come back on restore, and past orders keep their copy.                    |
+| `archive-restore-ui.spec.ts`    | QA-5 (UI)   | Archiving and restoring from the product table through the confirmation dialogs, and what the customer then sees.                                  |
+| `customer-no-access-ui.spec.ts` | QA-6        | A customer sees "You don't have access" at `/admin/products`; the admin API answers `403`, or `401` with no token.                                 |
+| `mobile-admin-ui.spec.ts`       | QA-7        | At 375px: stacked product rows, the menu sheet, the edit form's size rows and photo picker, and every control reachable with Tab.                  |
+| `admin-authorization.spec.ts`   | Security    | Every admin route answers `401`/`403` to anonymous users and customers.                                                                            |
+| `image-upload.spec.ts`          | Security    | Upload checks (renamed files, wrong type, too large), the `503` when upload is off, and saved photo URLs limited to the store's cloud and folder.  |
+| `stock-races.spec.ts`           | Concurrency | Admin edits racing checkouts and other admins: the compare-and-set never loses a hold, a sale or another admin's change.                           |
+
+- **No Cloudinary:** the test API always has upload off (see the variables above). The browser specs that need a photo answer `POST /api/admin/product-images` with `page.route()`, returning a URL in the dummy `kicks-e2e` cloud, and serve `https://res.cloudinary.com/**` from a local JPEG. No request ever leaves the machine. Live uploads must be checked by hand with real credentials.
+- **Admins:** each test signs up a new user and promotes it in `kicks-test` (`signUpAdmin()`); it never uses the `admin:promote` script or another database.
+- **Products:** tests use their own `qa-temp-<uuid>` or `qa-<uuid>` products and delete them in `finally`.
 
 ## Continuous Integration
 

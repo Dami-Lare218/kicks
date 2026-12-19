@@ -28,6 +28,7 @@ export class ApiError extends Error {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** Sent as JSON, or as multipart when it is `FormData` (photo uploads). */
   body?: unknown;
   /** Cancels the request, for example when a newer one replaces it. */
   signal?: AbortSignal;
@@ -43,8 +44,16 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  if (options.body !== undefined) {
+  const isFormData = options.body instanceof FormData;
+  // The browser sets the multipart Content-Type, with its boundary, for FormData.
+  if (options.body !== undefined && !isFormData) {
     headers.set('Content-Type', 'application/json');
+  }
+  let body: BodyInit | null = null;
+  if (options.body instanceof FormData) {
+    body = options.body;
+  } else if (options.body !== undefined) {
+    body = JSON.stringify(options.body);
   }
 
   let response: Response;
@@ -52,7 +61,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     response = await fetch(`/api${path}`, {
       method: options.method ?? 'GET',
       headers,
-      body: options.body === undefined ? null : JSON.stringify(options.body),
+      body,
       signal: options.signal ?? null,
     });
   } catch (error) {

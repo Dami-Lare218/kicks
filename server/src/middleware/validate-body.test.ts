@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { NextFunction, Request, Response } from 'express';
 
-import { loginSchema, signupSchema } from '@kicks/shared';
+import { adminProductCreateSchema, loginSchema, signupSchema } from '@kicks/shared';
 
 import { HttpError } from '../lib/http-error.js';
 import { validateBody } from './validate-body.js';
@@ -13,9 +13,17 @@ interface FakeRequest {
 // Express's NextFunction is overloaded, so the mock uses its basic signature and is cast when passed.
 const next = jest.fn<(error?: unknown) => void>();
 
-function run(schema: Parameters<typeof validateBody>[0], req: FakeRequest): void {
+function run(
+  schema: Parameters<typeof validateBody>[0],
+  req: FakeRequest,
+  options?: Parameters<typeof validateBody>[1],
+): void {
   // The middleware never touches the response object.
-  validateBody(schema)(req as unknown as Request, {} as unknown as Response, next as NextFunction);
+  validateBody(schema, options)(
+    req as unknown as Request,
+    {} as unknown as Response,
+    next as NextFunction,
+  );
 }
 
 /** The error passed to next(), or undefined if next() was called without one. */
@@ -87,5 +95,38 @@ describe('validateBody', () => {
     run(loginSchema, { body });
 
     expect(errorPassedToNext()).toMatchObject({ status: 400, message: 'Validation failed' });
+  });
+});
+
+describe('validateBody with nested field errors', () => {
+  const body = {
+    name: 'Lagos Pacer',
+    slug: 'lagos-pacer',
+    category: 'running',
+    price: 100,
+    variants: [
+      { size: 40, stock: 1 },
+      { size: 40, stock: -2 },
+    ],
+  };
+
+  it('keys each error by its full path, so a variant row gets its own message', () => {
+    run(adminProductCreateSchema, { body }, { nestedFieldErrors: true });
+
+    expect(errorPassedToNext()).toMatchObject({
+      status: 400,
+      message: 'Validation failed',
+      fieldErrors: {
+        'variants.1.stock': ["Stock can't be negative"],
+        'variants.1.size': ['EU 40 is listed more than once'],
+      },
+    });
+  });
+
+  it('keeps the first-segment format by default, as existing routes expect', () => {
+    run(adminProductCreateSchema, { body });
+
+    const fieldErrors = (errorPassedToNext() as HttpError).fieldErrors ?? {};
+    expect(Object.keys(fieldErrors)).toEqual(['variants']);
   });
 });

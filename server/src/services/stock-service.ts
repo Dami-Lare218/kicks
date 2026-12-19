@@ -1,6 +1,7 @@
 import type { Types } from 'mongoose';
 
 import { Product } from '../models/product.js';
+import { ACTIVE_PRODUCT_FILTER } from './product-visibility.js';
 
 /**
  * Stock holds for checkout. Stock lives only in `variants[].stock`; every hold
@@ -32,8 +33,8 @@ export interface LineToReserve {
 /**
  * Takes `quantity` pairs of one size for an order and records the hold, in one
  * atomic update. Returns false when there is not enough stock (stock never goes
- * below 0) or when this order already holds this size (a retried line is never
- * reserved twice).
+ * below 0), when this order already holds this size (a retried line is never
+ * reserved twice), or when the product was archived after the cart was read.
  */
 export async function reserveLine(
   orderId: Types.ObjectId,
@@ -42,6 +43,7 @@ export async function reserveLine(
 ): Promise<boolean> {
   const result = await Product.updateOne(
     {
+      ...ACTIVE_PRODUCT_FILTER,
       _id: line.product,
       variants: { $elemMatch: { size: line.size, stock: { $gte: line.quantity } } },
       reservations: { $not: { $elemMatch: { order: orderId, size: line.size } } },

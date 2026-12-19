@@ -84,9 +84,74 @@ When an aesthetic adjustment is requested or approved:
 
 ## Admin Area Layout Patterns
 
-1. **Data Tables** — displaying and managing products and orders.
-2. **Forms** — creating and editing product and order information.
-3. **Stat Cards** — displaying key administrative metrics.
+The admin area (`/admin`, `client/src/features/admin`) uses the same tokens, type and components as the storefront. Its layouts are denser because it is a working tool.
+
+1. **Shell** (`admin-layout.tsx`)
+   - It has its own header and no cart or storefront footer.
+   - Header:
+     - the Kicks wordmark with a small Danfo **Admin** label (`h-6`, 4px radius, `text-sm` medium), echoing the shoebox label on the hero;
+     - section links (**Products**) in the storefront header's underline style;
+     - **View store**;
+     - the existing account menu.
+   - Below `md` (768px), the links, View store, the signed-in email and **Log out** move into a right-hand `Sheet` opened by a menu button.
+   - The account menu shows an **Admin** item (lucide `LayoutDashboard`, above "My orders") to admins only.
+   - **Access** (`require-admin.tsx`), for display only: the server checks the role on every admin request.
+     - While the session loads, a Shelf skeleton of the admin page shows.
+     - Signed-out visitors go to `/login` and come back afterwards.
+     - A signed-in customer sees "You don't have access" in the storefront frame, with **Shop shoes** and **My orders**.
+   - **Page frame** (`AdminPage`):
+     - the page container with `py-10 lg:py-12` (denser than storefront sections);
+     - an optional underlined back link with a chevron;
+     - a Section title (`text-4xl`, not the Display size) with page actions beside it.
+2. **Data Tables** (product list, `/admin/products`)
+   - **From `lg`** it is a shadcn `Table` with these columns:
+     - a 48px Shelf photo tile;
+     - name, with the slug in Slate below;
+     - category;
+     - price (right-aligned);
+     - stock: total pairs, plus "N sizes sold out" in Slate;
+     - status;
+     - actions.
+       Column headings are Slate `text-sm`.
+   - **Below `lg`** each product is a stacked row with `border-border` dividers, like the orders list: photo, name and status, then category and price, then stock, then actions.
+   - **Status pills** reuse `OrderStatusBadge`: **Active** in the Progress tone (Paper with a border), **Archived** in the Closed tone (Shelf). Archived photos are dimmed to 60%.
+   - **Filters:** Active (the default) / Archived / All. They are links styled like the catalogue's category filter and live in the URL (`?status=`). A Slate count such as "12 active products" sits beside them (`aria-live`).
+   - **States:**
+     - loading shows Shelf pulse rows (`motion-reduce:animate-none`);
+     - an error shows a `text-xl` message and an outline **Try again** button;
+     - each filter has its own empty state, with **Add product** except under Archived.
+   - **Results:** after a save, archive or restore, a Danfo notice with a check icon (`role="status"`) confirms it above the filters, as on the order confirmation panel.
+3. **Forms** (one shared create/edit product form, max width `3xl`)
+   - **Sections:** fieldsets separated by `border-border` rules, with `text-xl` semibold legends: **Details**, **Photos**, **Sizes and stock**.
+   - **Controls:**
+     - inputs reuse `FormField` (`h-11`, label above, Slate hint, inline error);
+     - the category `<select>` and the description `<textarea>` match them;
+     - the description shows a Slate character count.
+   - **Web address (slug):**
+     - on a new product it follows the name until edited;
+     - when editing it is read-only text with "The web address can't be changed after a product is created".
+   - **Photos:**
+     - a grid of square Shelf tiles; the main photo spans two columns and two rows;
+     - each photo has text buttons for **Make main** and **Remove**;
+     - an outline tile with `ImagePlus` adds a photo;
+     - an uploading photo shows a faded preview and "Uploading…";
+     - a Slate hint repeats the limits and the no-other-brands rule.
+   - **Size rows:** EU size and pairs in stock side by side, with a 44px remove button.
+     - Slate column headings sit above the rows.
+     - "N pairs on hold for checkouts" appears in Slate under a held size.
+     - Outline **Add size** and **Add EU 39–45** buttons follow the rows.
+   - **Errors:**
+     - each error shows under its own field, including per-row size and stock;
+     - the first invalid field is focused;
+     - a save conflict shows a Paper banner with an Ink border, the server's message and an outline **Reload** button, and takes focus.
+   - **Actions:** primary **Add product** or **Save changes**, and an outline **Cancel**.
+4. **Confirmation dialogs** (`components/ui/alert-dialog.tsx`, Base UI `AlertDialog`)
+   - **Look:** an Ink overlay at 40%, like the Sheet; a Paper popup with 4px radius; a `text-xl` semibold title naming the product; a Slate body; a footer with outline **Cancel** and a primary action. On phones the buttons stack full width.
+   - **Archive and Restore** are both confirmed.
+     - The archive dialog says the product is hidden and can't be bought, that past orders keep their details, and that it can be restored.
+     - The restore dialog says it goes back on sale with its current sizes, stock and photos.
+   - **While the request runs** the dialog can't be closed. Errors show inside it. When it closes, focus moves to the result notice.
+5. **Stat Cards**: displaying key administrative metrics (not built yet).
 
 ## Design Tokens
 
@@ -138,10 +203,11 @@ Use only these steps.
 ### Imagery
 
 - All shoe imagery is **real photography**. Do not use illustrations, cartoon graphics or drawn placeholder shoes as product visuals.
-- Images live in `client/public/images` and are served locally. Do not load images from external URLs at runtime.
-- Use only photos with **no visible third-party brand logos or trade dress**, so no real brand appears to be a Kicks product.
-- Product photos are square 900x900 JPEGs in `images/products`, shown with `object-cover`. Category photos are in `images/categories`, framed per tile with an `object-position` class.
-- Record every stock photo in the table below. When real product photos arrive with the products API, replace the temporary ones and update the table.
+- Site images live in `client/public/images` and are served locally: the hero, the category photos (`images/categories`) and the seed product photos (`images/products`).
+- **Product photos uploaded by admins** are served by Cloudinary from `https://res.cloudinary.com/<cloud>/image/upload/.../kicks/products/...` (the server's `CLOUDINARY_FOLDER`). This is the **only** external image host allowed. Do not load images from any other external URL at runtime. The shared schema accepts only local `/images/...` paths or Cloudinary URLs, and the server also checks the cloud name and folder.
+- Use only photos with **no visible third-party brand logos or trade dress**, so no real brand appears to be a Kicks product. The admin photo picker repeats this rule as a hint.
+- Product photos are square (seed photos are 900x900 JPEGs) and shown with `object-cover`, uploaded ones included. Uploads are JPEG, PNG or WebP, up to 5 MB each, with one main photo and up to four extras. Category photos are framed per tile with an `object-position` class.
+- Record every local stock photo in the table below. Admin-uploaded photos are not listed here.
 
 | File (`client/public/images/`) | Source                                                                                                  | Licence          |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------- |

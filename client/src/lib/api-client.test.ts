@@ -73,6 +73,22 @@ describe('apiRequest', () => {
     expect(firstFetchCall().headers.get('Authorization')).toBe('Bearer header.payload.signature');
   });
 
+  it('sends FormData as it is, letting the browser set the multipart content type', async () => {
+    getStoredToken.mockReturnValue('header.payload.signature');
+    fetchMock.mockResolvedValue(
+      jsonResponse({ success: true, data: { url: 'https://res.cloudinary.com/x.jpg' } }, 201),
+    );
+    const form = new FormData();
+    form.append('image', new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }));
+
+    await apiRequest('/admin/product-images', { method: 'POST', body: form });
+
+    const { init, headers } = firstFetchCall();
+    expect(init.body).toBe(form);
+    expect(headers.has('Content-Type')).toBe(false);
+    expect(headers.get('Authorization')).toBe('Bearer header.payload.signature');
+  });
+
   it('sends a JSON body with a JSON content type', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ success: true, data: { token: 't' } }, 201));
     const body = { name: 'Ada', email: 'ada@example.com', password: 'correct-horse' };

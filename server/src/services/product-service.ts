@@ -13,6 +13,7 @@ import {
 } from '@kicks/shared';
 
 import { Product } from '../models/product.js';
+import { ACTIVE_PRODUCT_FILTER } from './product-visibility.js';
 
 /** Upper bound on one listing response, until pagination exists. */
 export const MAX_LISTED_PRODUCTS = 100;
@@ -58,7 +59,9 @@ export function toProductSummary(product: ListedProduct): ProductSummary {
 
 /** Lists products for the public catalogue, optionally by category, in the requested order. */
 export async function listProducts(query: ProductListQuery): Promise<ProductSummary[]> {
-  const filter = query.category ? { category: query.category } : {};
+  const filter = query.category
+    ? { ...ACTIVE_PRODUCT_FILTER, category: query.category }
+    : { ...ACTIVE_PRODUCT_FILTER };
 
   const products = await Product.find(filter)
     .select(LISTING_FIELDS)
@@ -114,8 +117,9 @@ export function toProductDetail(product: DetailedProduct): ProductDetail {
 }
 
 /**
- * Finds one product by slug for the public detail page. A slug that is not
- * well formed cannot exist, so it returns `null` without querying the database.
+ * Finds one active product by slug for the public detail page. An archived
+ * product is not found. A slug that is not well formed cannot exist, so it
+ * returns `null` without querying the database.
  */
 export async function getProductBySlug(slug: string): Promise<ProductDetail | null> {
   const parsed = productSlugSchema.safeParse(slug);
@@ -123,7 +127,7 @@ export async function getProductBySlug(slug: string): Promise<ProductDetail | nu
     return null;
   }
 
-  const product = await Product.findOne({ slug: parsed.data })
+  const product = await Product.findOne({ ...ACTIVE_PRODUCT_FILTER, slug: parsed.data })
     .select(DETAIL_FIELDS)
     .lean<DetailedProduct>();
 
