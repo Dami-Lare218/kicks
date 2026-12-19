@@ -107,16 +107,19 @@ test.describe('QA-4: Stock', () => {
       expect(responses.map((response) => response.status()).sort()).toEqual([201, 409]);
       const refused = responses.find((response) => response.status() === 409);
       const refusal = ((await refused?.json()) as { error: string }).error;
+      const lostReservation = `We don't have enough of ${shoe.name} EU 42 left.`;
       // Lost the reservation race (step 6), or saw the size sold out at cart validation (step 4).
-      expect([`We don't have enough of ${shoe.name} EU 42 left.`, CART_HAS_ISSUES]).toContain(
-        refusal,
-      );
+      expect([lostReservation, CART_HAS_ISSUES]).toContain(refusal);
       const firstPlaced = await countPlacedOrdersFor(first.userId);
       const secondPlaced = await countPlacedOrdersFor(second.userId);
       expect(firstPlaced + secondPlaced).toBe(1);
-      // The losing attempt is kept only as a cancelled, released intent that holds no stock.
+      // Which path the loser took depends on timing. Losing the reservation keeps the
+      // attempt only as a cancelled, released intent that holds no stock; a refusal at
+      // cart validation comes before any order is written, so no intent exists.
       const loser = firstPlaced === 0 ? first : second;
-      expect(await unplacedOrdersFor(loser.userId)).toHaveLength(1);
+      expect(await unplacedOrdersFor(loser.userId)).toHaveLength(
+        refusal === lostReservation ? 1 : 0,
+      );
       await expectOnlyReleasedIntents(first.userId);
       await expectOnlyReleasedIntents(second.userId);
       expect(await stockOf(shoe, 42)).toBe(0);
